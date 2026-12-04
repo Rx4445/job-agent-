@@ -155,12 +155,70 @@ async def fetch_lever_jobs(
         return parsed_jobs
 
 
+async def fetch_ashby_jobs(
+    company_slug: str,
+    timeout: float = 15.0,
+) -> list[dict]:
+    """Fetches all live open jobs for a company from Ashby's public API."""
+    url = f"https://api.ashbyhq.com/posting-api/job-board/{company_slug}"
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        try:
+            response = await client.get(url)
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Failed to connect to Ashby for '{company_slug}': {e}")
+
+        if response.status_code == 404:
+            raise ValueError(f"Company board '{company_slug}' not found on Ashby.")
+
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"Ashby API returned HTTP {response.status_code} for '{company_slug}'."
+            )
+
+        data = response.json()
+        if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+            error_msg = (
+                data.get("error", f"Unexpected response from Ashby for '{company_slug}'")
+                if isinstance(data, dict)
+                else f"Unexpected response from Ashby for '{company_slug}'"
+            )
+            raise ValueError(f"Ashby error for '{company_slug}': {error_msg}")
+
+        parsed_jobs = []
+        for j in data["jobs"]:
+            if j.get("isListed") is False:
+                continue
+
+            job_id = str(j.get("id", ""))
+            title = (j.get("title") or "").strip()
+            location = (j.get("location") or "").strip()
+            if not location:
+                location = "Remote" if j.get("isRemote") else "Remote / Not Specified"
+
+            plain_desc = (j.get("descriptionPlain") or "").strip()
+            full_text = plain_desc if plain_desc else clean_html_content(j.get("descriptionHtml", ""))
+
+            parsed_jobs.append(
+                {
+                    "id": job_id,
+                    "title": title,
+                    "company": company_slug.capitalize(),
+                    "location": location,
+                    "raw_content": full_text,
+                    "url": j.get("jobUrl", ""),
+                }
+            )
+
+        return parsed_jobs
+
+
 async def fetch_live_jobs(
     company_slug: str,
     platform: str = "auto",
     timeout: float = 15.0,
 ) -> tuple[list[dict], str]:
-    """Unified ATS router: fetches jobs from Greenhouse, Lever, or auto-detects."""
+    """Unified ATS router: fetches jobs from Greenhouse, Lever, Ashby, or auto-detects."""
     platform_clean = platform.lower().strip()
 
     if platform_clean == "greenhouse":
@@ -170,6 +228,10 @@ async def fetch_live_jobs(
     if platform_clean == "lever":
         jobs = await fetch_lever_jobs(company_slug, timeout=timeout)
         return jobs, "lever"
+
+    if platform_clean == "ashby":
+        jobs = await fetch_ashby_jobs(company_slug, timeout=timeout)
+        return jobs, "ashby"
 
     if platform_clean == "auto":
         # 1. Probe Greenhouse first
@@ -186,11 +248,18 @@ async def fetch_live_jobs(
         except (ValueError, RuntimeError):
             pass
 
+        # 3. Fallback to Ashby
+        try:
+            jobs = await fetch_ashby_jobs(company_slug, timeout=timeout)
+            return jobs, "ashby"
+        except (ValueError, RuntimeError):
+            pass
+
         raise ValueError(
-            f"Company board '{company_slug}' not found on either Greenhouse or Lever."
+            f"Company board '{company_slug}' not found on either Greenhouse, Lever, or Ashby."
         )
 
-    raise ValueError(f"Unsupported ATS platform '{platform}'. Supported: 'greenhouse', 'lever', 'auto'.")
+    raise ValueError(f"Unsupported ATS platform '{platform}'. Supported: 'greenhouse', 'lever', 'ashby', 'auto'.")
 
 
 def filter_relevant_jobs(
@@ -339,9 +408,9 @@ async def ingest_live_board_and_rank(
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Multi-Platform Live Job Board Ingestion Agent (Greenhouse & Lever)")
-    parser.add_argument("--company", "-c", required=True, help="Company slug (e.g. cloudflare, observeai, palantir)")
-    parser.add_argument("--platform", "-p", default="auto", choices=["auto", "greenhouse", "lever"], help="ATS platform (default: auto)")
+    parser = argparse.ArgumentParser(description="Multi-Platform Live Job Board Ingestion Agent (Greenhouse, Lever & Ashby)")
+    parser.add_argument("--company", "-c", required=True, help="Company slug (e.g. cloudflare, observeai, palantir, hasura)")
+    parser.add_argument("--platform", "-p", default="auto", choices=["auto", "greenhouse", "lever", "ashby"], help="ATS platform (default: auto)")
     parser.add_argument("--limit", "-l", type=int, default=3, help="Max number of jobs to evaluate (default: 3)")
     parser.add_argument("--auto-generate", action="store_true", help="Auto-generate packets for approved jobs")
     args = parser.parse_args()

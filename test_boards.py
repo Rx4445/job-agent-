@@ -2,7 +2,14 @@ import unittest
 from unittest.mock import AsyncMock, patch
 import httpx
 
-from boards import clean_html_content, fetch_greenhouse_jobs, fetch_lever_jobs, fetch_live_jobs, filter_relevant_jobs
+from boards import (
+    clean_html_content,
+    fetch_ashby_jobs,
+    fetch_greenhouse_jobs,
+    fetch_lever_jobs,
+    fetch_live_jobs,
+    filter_relevant_jobs,
+)
 
 
 class TestJobBoards(unittest.IsolatedAsyncioTestCase):
@@ -237,15 +244,95 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         mock_gh.assert_called_once()
         mock_lever.assert_called_once()
 
+    @patch("boards.fetch_ashby_jobs", new_callable=AsyncMock)
     @patch("boards.fetch_greenhouse_jobs", new_callable=AsyncMock)
     @patch("boards.fetch_lever_jobs", new_callable=AsyncMock)
-    async def test_fetch_live_jobs_auto_both_fail_raises_value_error(self, mock_lever, mock_gh):
+    async def test_fetch_live_jobs_auto_all_fail_raises_value_error(self, mock_lever, mock_gh, mock_ashby):
         mock_gh.side_effect = ValueError("Company not found on Greenhouse")
         mock_lever.side_effect = ValueError("Company not found on Lever")
+        mock_ashby.side_effect = ValueError("Company not found on Ashby")
 
         with self.assertRaises(ValueError) as ctx:
             await fetch_live_jobs("completely_unknown_company", platform="auto")
-        self.assertIn("not found on either Greenhouse or Lever", str(ctx.exception))
+        self.assertIn("not found on either Greenhouse, Lever, or Ashby", str(ctx.exception))
+
+    @patch("httpx.AsyncClient.get")
+    async def test_fetch_ashby_jobs_success(self, mock_get):
+        mock_response = unittest.mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "apiVersion": "1",
+            "jobs": [
+                {
+                    "id": "ashby-1",
+                    "title": "Applied AI Engineer",
+                    "location": "Bengaluru, India",
+                    "isRemote": False,
+                    "isListed": True,
+                    "descriptionHtml": "<p>Build LLM agents.</p><ul><li>Python</li></ul>",
+                    "jobUrl": "https://jobs.ashbyhq.com/hasura/ashby-1",
+                },
+                {
+                    "id": "ashby-hidden",
+                    "title": "Secret Unlisted Role",
+                    "location": "Remote",
+                    "isListed": False,
+                    "descriptionPlain": "Hidden",
+                    "jobUrl": "https://jobs.ashbyhq.com/hasura/ashby-hidden",
+                },
+            ],
+        }
+        mock_get.return_value = mock_response
+
+        jobs = await fetch_ashby_jobs("hasura")
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["id"], "ashby-1")
+        self.assertEqual(jobs[0]["title"], "Applied AI Engineer")
+        self.assertEqual(jobs[0]["company"], "Hasura")
+        self.assertEqual(jobs[0]["location"], "Bengaluru, India")
+        self.assertIn("Build LLM agents.", jobs[0]["raw_content"])
+        self.assertIn("- Python", jobs[0]["raw_content"])
+        self.assertEqual(jobs[0]["url"], "https://jobs.ashbyhq.com/hasura/ashby-1")
+
+    @patch("httpx.AsyncClient.get")
+    async def test_fetch_ashby_jobs_not_found_404(self, mock_get):
+        mock_response = unittest.mock.MagicMock()
+        mock_response.status_code = 404
+        mock_get.return_value = mock_response
+
+        with self.assertRaises(ValueError) as ctx:
+            await fetch_ashby_jobs("non_existent_company_xyz123")
+        self.assertIn("not found on Ashby", str(ctx.exception))
+
+    @patch("httpx.AsyncClient.get", side_effect=httpx.ConnectTimeout("Connection timed out"))
+    async def test_fetch_ashby_jobs_network_timeout(self, mock_get):
+        with self.assertRaises(ConnectionError):
+            await fetch_ashby_jobs("hasura")
+
+    @patch("boards.fetch_ashby_jobs", new_callable=AsyncMock)
+    @patch("boards.fetch_greenhouse_jobs", new_callable=AsyncMock)
+    @patch("boards.fetch_lever_jobs", new_callable=AsyncMock)
+    async def test_fetch_live_jobs_auto_fallback_to_ashby(self, mock_lever, mock_gh, mock_ashby):
+        mock_gh.side_effect = ValueError("Company not found on Greenhouse")
+        mock_lever.side_effect = ValueError("Company not found on Lever")
+        mock_ashby.return_value = [{"id": "ash-1", "title": "AI Agent Engineer"}]
+
+        jobs, platform = await fetch_live_jobs("hasura", platform="auto")
+        self.assertEqual(platform, "ashby")
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["id"], "ash-1")
+        mock_gh.assert_called_once()
+        mock_lever.assert_called_once()
+        mock_ashby.assert_called_once()
+
+    @patch("boards.fetch_ashby_jobs", new_callable=AsyncMock)
+    async def test_fetch_live_jobs_explicit_ashby(self, mock_ashby):
+        mock_ashby.return_value = [{"id": "ash-2", "title": "Solutions Engineer"}]
+
+        jobs, platform = await fetch_live_jobs("hasura", platform="ashby")
+        self.assertEqual(platform, "ashby")
+        self.assertEqual(jobs[0]["id"], "ash-2")
+        mock_ashby.assert_called_once_with("hasura", timeout=15.0)
 
 
 if __name__ == "__main__":
