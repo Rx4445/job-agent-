@@ -358,7 +358,7 @@ INDIA_PATTERN = re.compile(
 )
 REMOTE_PATTERN = re.compile(r"\b(remote|distributed|apac|singapore|dubai)\b", re.IGNORECASE)
 EARLY_TITLE_KEYWORDS = ("junior", "associate", "early career", "new grad", "entry")
-SENIOR_TITLE_KEYWORDS = ("staff", "principal", "director", "vp", "head of", "senior")
+SENIOR_TITLE_KEYWORDS = ("staff", "principal", "director", "vp", "head of", "senior", "manager")
 YOE_PATTERN = re.compile(
     r"(\d+)\s*(?:\+|[-–to]+\s*\d+)?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:experience|exp)",
     re.IGNORECASE,

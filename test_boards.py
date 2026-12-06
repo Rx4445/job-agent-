@@ -376,17 +376,19 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         jobs = [
             {"title": "Account Executive", "location": "India", "raw_content": "Enterprise sales"},
             {"title": "Executive Assistant", "location": "Remote", "raw_content": "Scheduling"},
+            {"title": "Engineering Manager", "location": "In-Office", "raw_content": "Bengaluru Python SQL"},
             {"title": "Senior Software Engineer", "location": "New York, NY", "raw_content": "6+ years of experience in Go"},
             {"title": "AI Solutions Engineer", "location": "Hybrid", "raw_content": "Bengaluru role with Python, SQL, and LLM agents. 1-2 years of experience."},
         ]
 
         ranked_all = rank_niche_jobs(jobs, india_only=False)
-        self.assertEqual(len(ranked_all), 2)
+        self.assertEqual(len(ranked_all), 3)
         self.assertEqual(ranked_all[0]["title"], "AI Solutions Engineer")
-        self.assertEqual(ranked_all[1]["title"], "Senior Software Engineer")
+        self.assertIn("SENIOR", ranked_all[1]["discovery_tags"])
+        self.assertEqual(ranked_all[2]["title"], "Senior Software Engineer")
 
         ranked_india = rank_niche_jobs(jobs, india_only=True)
-        self.assertEqual(len(ranked_india), 1)
+        self.assertEqual(len(ranked_india), 2)
         self.assertEqual(ranked_india[0]["title"], "AI Solutions Engineer")
 
 
