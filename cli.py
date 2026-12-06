@@ -6,6 +6,7 @@ import sys
 from agent import run_job_agent
 
 
+# Called by: get_job_input (this file) | tests: test_cli.py
 def read_job_text_from_file(file_path: str) -> str:
     """Reads raw job posting text from an existing local file."""
     if not os.path.exists(file_path):
@@ -14,6 +15,7 @@ def read_job_text_from_file(file_path: str) -> str:
         return f.read().strip()
 
 
+# Called by: get_job_input (this file) | tests: test_cli.py
 def prompt_multiline_job_text() -> str:
     """Prompts the user to paste multiline job text, ending with 'END' on a new line."""
     print("\nPaste the job posting text below.")
@@ -30,6 +32,7 @@ def prompt_multiline_job_text() -> str:
     return "\n".join(lines).strip()
 
 
+# Called by: main (this file) | tests: test_cli.py
 def get_job_input(arg_path: str | None = None) -> str:
     """Resolves job posting input either from CLI argument or interactive prompt."""
     if arg_path:
@@ -47,6 +50,7 @@ def get_job_input(arg_path: str | None = None) -> str:
         return prompt_multiline_job_text()
 
 
+# Called by: __main__ (this file) | tests: test_cli.py
 async def main():
     parser = argparse.ArgumentParser(description="Job Application Agent Interactive CLI")
     parser.add_argument("--file", "-f", help="Path to job posting text file", default=None)

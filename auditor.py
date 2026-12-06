@@ -29,6 +29,7 @@ class AuditCritique(BaseModel):
     critique_notes: str
 
 
+# Called by: async_audit_cover_letter (this file) | tests: test_auditor.py
 def build_auditor_prompt(cover_letter: str, resume_text: str, job: JobPosting) -> str:
     job_skills_str = ", ".join(job.skills) if job.skills else "General software/AI engineering"
 
@@ -65,6 +66,7 @@ AUDITING RULES:
 """
 
 
+# Called by: async_generate_audited_cover_letter (this file) | tests: test_auditor.py
 async def async_audit_cover_letter(
     cover_letter: str,
     resume_text: str,
@@ -98,6 +100,7 @@ async def async_audit_cover_letter(
             await asyncio.sleep(delay)
 
 
+# Called by: async_generate_audited_cover_letter (this file) | tests: test_auditor.py
 def build_revision_prompt(
     previous_draft: str,
     critique: AuditCritique,
@@ -138,6 +141,7 @@ REVISION INSTRUCTIONS:
 """
 
 
+# Called by: agent.py (run_job_agent), batch.py (generate_batch_applications) | tests: test_auditor.py
 async def async_generate_audited_cover_letter(
     job: JobPosting,
     match: MatchResult,

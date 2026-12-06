@@ -12,6 +12,7 @@ class MatchResult(BaseModel):
     is_recommended: bool
 
 
+# Called by: match_job_and_resume (this file)
 def is_skill_match(job_skill: str, candidate_skill: str) -> bool:
     j = job_skill.lower().strip()
     c = candidate_skill.lower().strip()
@@ -27,6 +28,7 @@ def is_skill_match(job_skill: str, candidate_skill: str) -> bool:
     return bool(j_words & c_words)
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank), eval_agent.py (run_agent_eval), main.py (match, match_all, generate_letter), __main__ (this file) | tests: test_matcher.py
 def match_job_and_resume(job: JobPosting, resume: Resume) -> MatchResult:
     # 1. Field/Domain alignment (checks substring or common role keywords)
     resume_words = set(resume.field.lower().split())

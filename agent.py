@@ -40,6 +40,7 @@ class AgentState:
         print(entry)
 
 
+# Called by: run_job_agent (this file), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank)
 def load_resume_text(path: str = "resume.md") -> str:
     if not os.path.exists(path):
         raise FileNotFoundError(f"Resume file not found at '{path}'.")
@@ -47,11 +48,13 @@ def load_resume_text(path: str = "resume.md") -> str:
         return f.read().strip()
 
 
+# Called by: save_application_packet (this file)
 def sanitize_filename(text: str) -> str:
     cleaned = re.sub(r"[^\w\s-]", "", text).strip()
     return re.sub(r"[-\s]+", "_", cleaned)
 
 
+# Called by: run_job_agent (this file), batch.py (generate_batch_applications)
 def save_application_packet(state: AgentState, output_dir: str = "applications") -> str:
     os.makedirs(output_dir, exist_ok=True)
     company = sanitize_filename(state.job.company if state.job else "Unknown_Company")
@@ -121,6 +124,7 @@ def save_application_packet(state: AgentState, output_dir: str = "applications")
     return filepath
 
 
+# Called by: run_job_agent (this file)
 def evaluate_decision_gate(match: MatchResult, interactive: bool = True) -> bool:
     if match.match_score >= 70.0:
         print(f"\n[DECISION GATE] High fit ({match.match_score}%). Auto-approved for application.")
@@ -144,6 +148,7 @@ def evaluate_decision_gate(match: MatchResult, interactive: bool = True) -> bool
         return user_choice not in ("n", "no")
 
 
+# Called by: __main__ (this file), cli.py (main), eval_e2e.py (evaluate_single_scenario) | tests: test_agent.py
 async def run_job_agent(
     posting_text: str,
     resume_path: str = "resume.md",

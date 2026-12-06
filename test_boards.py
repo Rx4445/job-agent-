@@ -9,6 +9,8 @@ from boards import (
     fetch_lever_jobs,
     fetch_live_jobs,
     filter_relevant_jobs,
+    rank_niche_jobs,
+    score_job_relevance,
 )
 
 
@@ -333,6 +335,59 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(platform, "ashby")
         self.assertEqual(jobs[0]["id"], "ash-2")
         mock_ashby.assert_called_once_with("hasura", timeout=15.0)
+
+    def test_score_job_relevance_prioritizes_niche_india_early_career(self):
+        niche_india = score_job_relevance(
+            {
+                "title": "Associate Forward Deployed Engineer",
+                "location": "Bengaluru, India",
+                "raw_content": "Build Python, SQL, and LLM agent workflows for enterprise fintech clients. 1-3 years of experience. 15-20 LPA.",
+            }
+        )
+        senior_us = score_job_relevance(
+            {
+                "title": "Senior Software Engineer",
+                "location": "San Francisco, CA",
+                "raw_content": "Requires 7+ years of experience building distributed systems.",
+            }
+        )
+
+        self.assertGreater(niche_india["discovery_score"], senior_us["discovery_score"])
+        self.assertIn("TIER-1-NICHE", niche_india["discovery_tags"])
+        self.assertIn("INDIA", niche_india["discovery_tags"])
+        self.assertIn("EARLY-CAREER", niche_india["discovery_tags"])
+        self.assertIn("0-3 YOE", niche_india["discovery_tags"])
+        self.assertIn("14-25 LPA", niche_india["discovery_tags"])
+        self.assertIn("SENIOR", senior_us["discovery_tags"])
+        self.assertIn("5+ YOE", senior_us["discovery_tags"])
+
+    def test_score_job_relevance_detects_india_in_body_despite_hybrid_tag(self):
+        job = score_job_relevance(
+            {
+                "title": "Solutions Engineer",
+                "location": "Hybrid",
+                "raw_content": "Based in Bangalore with Python API integrations and customer walkthroughs.",
+            }
+        )
+        self.assertIn("INDIA", job["discovery_tags"])
+        self.assertIn("TIER-1-NICHE", job["discovery_tags"])
+
+    def test_rank_niche_jobs_drops_noise_but_keeps_stretch_roles_ranked(self):
+        jobs = [
+            {"title": "Account Executive", "location": "India", "raw_content": "Enterprise sales"},
+            {"title": "Executive Assistant", "location": "Remote", "raw_content": "Scheduling"},
+            {"title": "Senior Software Engineer", "location": "New York, NY", "raw_content": "6+ years of experience in Go"},
+            {"title": "AI Solutions Engineer", "location": "Hybrid", "raw_content": "Bengaluru role with Python, SQL, and LLM agents. 1-2 years of experience."},
+        ]
+
+        ranked_all = rank_niche_jobs(jobs, india_only=False)
+        self.assertEqual(len(ranked_all), 2)
+        self.assertEqual(ranked_all[0]["title"], "AI Solutions Engineer")
+        self.assertEqual(ranked_all[1]["title"], "Senior Software Engineer")
+
+        ranked_india = rank_niche_jobs(jobs, india_only=True)
+        self.assertEqual(len(ranked_india), 1)
+        self.assertEqual(ranked_india[0]["title"], "AI Solutions Engineer")
 
 
 if __name__ == "__main__":

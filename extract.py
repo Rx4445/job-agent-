@@ -21,6 +21,7 @@ Salary: 8-12 LPA. Apply by Nov 30.
 """
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank), eval.py (run_eval), __main__ (this file), main.py (extract, match, generate_letter) | tests: test_extract.py
 async def async_extract_job(posting: str, max_retries: int = 3) -> JobPosting:
     for attempt in range(max_retries):
         try:

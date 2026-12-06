@@ -4,15 +4,18 @@ import json
 from extract import async_extract_job
 
 
+# Called by: run_eval (this file)
 def normalize(text):
     return text.strip().lower()
 
 
+# Called by: run_eval (this file)
 def normalize_company(text):
     t = text.strip().lower()
     return "" if t in ("not specified", "n/a", "none", "unknown") else t
 
 
+# Called by: __main__ (this file)
 async def run_eval():
     with open("eval_postings.json", encoding="utf-8") as f:
         cases = json.load(f)

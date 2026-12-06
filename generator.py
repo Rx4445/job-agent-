@@ -9,6 +9,7 @@ load_dotenv()
 client = genai.Client()
 
 
+# Called by: async_generate_cover_letter (this file) | tests: test_generator.py
 def build_cover_letter_prompt(job: JobPosting, match: MatchResult, resume_text: str) -> str:
     matching_str = ", ".join(match.matching_skills) if match.matching_skills else "None specified"
     missing_str = ", ".join(match.missing_skills) if match.missing_skills else "None"
@@ -45,6 +46,7 @@ STRICT WRITING RULES:
 """
 
 
+# Called by: auditor.py (async_generate_audited_cover_letter), __main__ (this file), main.py (generate_letter) | tests: test_generator.py
 async def async_generate_cover_letter(
     job: JobPosting,
     match: MatchResult,

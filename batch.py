@@ -20,6 +20,7 @@ class BatchJobResult:
     outreach_path: str | None = None
     output_path: str | None = None                                                                
                                                                                                     
+# Called by: evaluate_batch_jobs (this file) | tests: test_batch.py
 def scan_job_files(directory: str) -> list[tuple[str, str]]:
     if not os.path.isdir(directory):
         raise FileNotFoundError(f"Directory not found: '{directory}'")
@@ -46,6 +47,7 @@ def scan_job_files(directory: str) -> list[tuple[str, str]]:
     return results
 
 
+# Called by: evaluate_batch_jobs (this file), boards.py (ingest_live_board_and_rank) | tests: test_batch.py
 def classify_batch_decision(score: float) -> str:
     if score >= 70.0:
         return "APPROVED"
@@ -54,6 +56,7 @@ def classify_batch_decision(score: float) -> str:
     return "ABORTED"
 
 
+# Called by: run_batch_workflow (this file) | tests: test_batch.py
 async def evaluate_batch_jobs(
     directory: str,
     resume_path: str = "resume.md",
@@ -106,6 +109,7 @@ async def evaluate_batch_jobs(
     return results, resume_text, candidate
 
 
+# Called by: run_batch_workflow (this file), boards.py (ingest_live_board_and_rank) | tests: test_batch.py
 def render_leaderboard(results: list[BatchJobResult]) -> None:
     """Renders a clean ASCII leaderboard table ranking evaluated jobs."""
     print("\n" + "=" * 95)
@@ -130,6 +134,7 @@ def render_leaderboard(results: list[BatchJobResult]) -> None:
     print("=" * 95)
 
 
+# Called by: run_batch_workflow (this file), boards.py (ingest_live_board_and_rank) | tests: test_batch.py
 async def generate_batch_applications(
     selected_results: list[BatchJobResult],
     resume_text: str,
@@ -175,6 +180,7 @@ async def generate_batch_applications(
     return generated_paths
 
 
+# Called by: __main__ (this file) | tests: test_batch.py
 async def run_batch_workflow(
     directory: str = "sample_jobs",
     resume_path: str = "resume.md",

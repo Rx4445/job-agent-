@@ -29,6 +29,7 @@ class OutreachDraft(BaseModel):
     )
 
 
+# Called by: async_generate_outreach (this file) | tests: test_outreach.py
 def build_outreach_prompt(job: JobPosting, match: MatchResult, resume_text: str) -> str:
     matching_str = ", ".join(match.matching_skills) if match.matching_skills else "General engineering"
     missing_str = ", ".join(match.missing_skills) if match.missing_skills else "None"
@@ -70,6 +71,7 @@ Output ONLY a valid JSON object matching this schema:
 """
 
 
+# Called by: agent.py (run_job_agent), batch.py (generate_batch_applications) | tests: test_outreach.py
 async def async_generate_outreach(
     job: JobPosting,
     match: MatchResult,
@@ -103,6 +105,7 @@ async def async_generate_outreach(
             await asyncio.sleep(delay)
 
 
+# Called by: agent.py (run_job_agent), batch.py (generate_batch_applications) | tests: test_outreach.py
 def save_outreach_packet(
     draft: OutreachDraft,
     output_dir: str = "applications",

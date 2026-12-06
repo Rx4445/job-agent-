@@ -14,6 +14,7 @@ class AgentTestCase:
     expected_missing: list[str]
 
 
+# Called by: run_agent_eval (this file)
 def classify_gate(score: float) -> str:
     """Categorizes the decision gate branch based on match percentage."""
     if score >= 70.0:
@@ -121,6 +122,7 @@ CASES: list[AgentTestCase] = [
 ]
 
 
+# Called by: __main__ (this file)
 def run_agent_eval():
     print("=" * 75)
     print("           AGENT DECISION & SAFETY BENCHMARK (STAGE 5)           ")

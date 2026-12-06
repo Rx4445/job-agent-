@@ -15,6 +15,7 @@ class Resume(BaseModel):
     skills: list[str]
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank), main.py (match, match_all, generate_letter), __main__ (this file) | tests: test_resume.py
 async def async_extract_resume(resume_text: str, max_retries: int = 3) -> Resume:
     for attempt in range(max_retries):
         try:

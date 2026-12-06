@@ -5,6 +5,7 @@ import sqlite3
 DB_FILE = "jobs.db"
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank), __main__ (this file), main.py (module top-level) | tests: test_db.py
 def init_db(db_path: str = DB_FILE):
     conn = sqlite3.connect(db_path)
     conn.execute(
@@ -34,6 +35,7 @@ def init_db(db_path: str = DB_FILE):
     conn.close()
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank), main.py (extract, match, generate_letter) | tests: test_db.py
 def save_job(title, company, skills, db_path: str = DB_FILE):
     conn = sqlite3.connect(db_path)
     conn.execute(
@@ -44,6 +46,7 @@ def save_job(title, company, skills, db_path: str = DB_FILE):
     conn.close()
 
 
+# Called by: __main__ (this file), main.py (match_all, generate_letter) | tests: test_db.py
 def get_jobs(db_path: str = DB_FILE):
     conn = sqlite3.connect(db_path)
     rows = conn.execute("SELECT id, title, company, skills FROM jobs").fetchall()
@@ -61,6 +64,7 @@ def get_jobs(db_path: str = DB_FILE):
     return jobs
 
 
+# Called by: boards.py (ingest_live_board_and_rank) | tests: test_db.py
 def get_existing_job(title: str, company: str, db_path: str = DB_FILE) -> dict | None:
     """Finds a previously saved job by title and company to avoid redundant LLM extraction."""
     conn = sqlite3.connect(db_path)
@@ -80,11 +84,13 @@ def get_existing_job(title: str, company: str, db_path: str = DB_FILE) -> dict |
 
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank) | tests: test_db.py
 def compute_resume_hash(resume_text: str) -> str:
     """Computes a deterministic SHA-256 fingerprint for resume text."""
     return hashlib.sha256(resume_text.strip().encode("utf-8")).hexdigest()
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank) | tests: test_db.py
 def save_candidate_profile(
     resume_hash: str,
     name: str,
@@ -106,6 +112,7 @@ def save_candidate_profile(
     conn.close()
 
 
+# Called by: agent.py (run_job_agent), batch.py (evaluate_batch_jobs), boards.py (ingest_live_board_and_rank) | tests: test_db.py
 def get_candidate_profile(resume_hash: str, db_path: str = DB_FILE) -> dict | None:
     """Fetches a cached candidate profile by resume hash, or None if not found."""
     conn = sqlite3.connect(db_path)

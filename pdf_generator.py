@@ -6,6 +6,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
 
+# Called by: markdown_to_pdf_resume (this file) | tests: test_pdf_generator.py
 def clean_markdown_inline(text: str) -> str:
     """Converts Markdown inline formatting into ReportLab Paragraph-compatible XML tags."""
     if not text:
@@ -29,6 +30,7 @@ def clean_markdown_inline(text: str) -> str:
     return text.strip()
 
 
+# Called by: __main__ (this file) | tests: test_pdf_generator.py
 def markdown_to_pdf_resume(
     markdown_source: str,
     output_pdf_path: str = "Aarya_Pradhan_Resume.pdf",

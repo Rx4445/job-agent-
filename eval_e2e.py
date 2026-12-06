@@ -150,6 +150,7 @@ BENCHMARK_SCENARIOS: list[E2EScenario] = [
 ]
 
 
+# Called by: run_e2e_benchmark (this file) | tests: test_eval_e2e.py
 async def evaluate_single_scenario(
     scenario: E2EScenario,
     output_dir: str,
@@ -242,6 +243,7 @@ async def evaluate_single_scenario(
     )
 
 
+# Called by: __main__ (this file) | tests: test_eval_e2e.py
 async def run_e2e_benchmark(use_mock: bool = True) -> list[E2EResult]:
     """Runs the full benchmark suite across all scenarios and prints an ASCII scorecard."""
     temp_dir = tempfile.mkdtemp()

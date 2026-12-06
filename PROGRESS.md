@@ -147,12 +147,12 @@ Stage 12 checklist (Production End-to-End Evaluation Benchmark & Final Packaging
 - [x] Built Stage 11: Real-time Recruiter Cold Outreach Agent (`outreach.py`). Designed `OutreachDraft` Pydantic schema with high-converting subject lines, conversational hook, quantitative proof points, <120w cold email body, and <75w LinkedIn DM. Integrated into `agent.py`, `batch.py`, and `cli.py` with standalone packet persistence in `applications/`. Added unit test suite `test_outreach.py` (6 tests) and patched mock isolation in `test_agent.py` and `test_batch.py`. Cumulative test suite grew to 89 automated tests (100% passing in ~1.05s). Documented in `docs/stage11_outreach_agent.md`. Reached ~95.8% on 12-stage roadmap.
 - [x] Built Stage 12: Production End-to-End Evaluation Benchmark & Final Packaging (`eval_e2e.py`). Designed comprehensive 5-scenario evaluation matrix (Direct Fit, Adjacent Role, Domain Mismatch, Cache Hit, Corrupt Input). Validated 100% gate accuracy, 100% zero-token guardrail recall, and 100% crash resilience. Added unit tests in `test_eval_e2e.py` (3 tests). Total project test suite expanded to **92 automated unit tests** (100% passing in ~0.8s). Created enterprise portfolio `README.md` with system Mermaid architecture and CLI guide. Documented in `docs/stage12_production_benchmark.md`. **Completed 100% of the 12-Stage Roadmap (12/12 Stages) 🎉🏆**.
 - [x] Built Stage 13 Step 1: Ashby ATS Connector (`fetch_ashby_jobs` in `boards.py`) with unlisted role filtering, `auto` fallback chain (`Greenhouse -> Lever -> Ashby`), CLI `--platform ashby`, and 5 new unit tests in `test_boards.py` (101 automated tests passing in 0.88s).
+- [x] Built Stage 13 Step 2: Non-Exclusive Weighted Job Scorer (`score_job_relevance`, `rank_niche_jobs` in `boards.py`) scoring niche role tiers, resume signals, India/Remote location (including body text on dirty tags), and 0-3 YoE / 14-25 LPA fit; wired into `ingest_live_board_and_rank` + added 3 unit tests in `test_boards.py` and `# Called by:` annotations across all 17 core `.py` files (104 automated tests passing in 1.22s).
 
 ## In progress
-- [ ] Stage 13: Niche Role, Location & Compensation-Band Sweeper (Step 1/3 complete: Ashby ATS Connector)
+- [ ] Stage 13: Niche Role, Location & Compensation-Band Sweeper (Step 2/3 complete)
 
 ## Next
-- [ ] Stage 13 Step 2: Niche, India/Remote, YoE & 15-20 LPA Filter (`boards.py`)
 - [ ] Stage 13 Step 3: Multi-Company Concurrent Watchlist Sweep, Tests & Docs
 - [ ] Live Recruiter Ingestion Sweeps & Job Search Applications
 - [ ] Technical Interview Demonstrations & Portfolio Presentation

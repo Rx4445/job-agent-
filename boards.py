@@ -19,6 +19,7 @@ from matcher import match_job_and_resume
 from resume import Resume, async_extract_resume
 
 
+# Called by: fetch_greenhouse_jobs, fetch_lever_jobs, fetch_ashby_jobs (this file) | tests: test_boards.py
 def clean_html_content(raw_html: str) -> str:
     """Converts raw job posting HTML from Greenhouse/Lever into clean, readable text."""
     if not raw_html:
@@ -45,6 +46,7 @@ def clean_html_content(raw_html: str) -> str:
     return text.strip()
 
 
+# Called by: fetch_live_jobs (this file) | tests: test_boards.py
 async def fetch_greenhouse_jobs(
     company_slug: str,
     timeout: float = 15.0,
@@ -91,6 +93,7 @@ async def fetch_greenhouse_jobs(
         return parsed_jobs
 
 
+# Called by: fetch_live_jobs (this file) | tests: test_boards.py
 async def fetch_lever_jobs(
     company_slug: str,
     timeout: float = 15.0,
@@ -155,6 +158,7 @@ async def fetch_lever_jobs(
         return parsed_jobs
 
 
+# Called by: fetch_live_jobs (this file) | tests: test_boards.py
 async def fetch_ashby_jobs(
     company_slug: str,
     timeout: float = 15.0,
@@ -213,6 +217,7 @@ async def fetch_ashby_jobs(
         return parsed_jobs
 
 
+# Called by: ingest_live_board_and_rank (this file) | tests: test_boards.py
 async def fetch_live_jobs(
     company_slug: str,
     platform: str = "auto",
@@ -262,6 +267,7 @@ async def fetch_live_jobs(
     raise ValueError(f"Unsupported ATS platform '{platform}'. Supported: 'greenhouse', 'lever', 'ashby', 'auto'.")
 
 
+# Called by: standalone (no core callers) | tests: test_boards.py
 def filter_relevant_jobs(
     jobs: list[dict],
     keywords: list[str] = ["ai", "engineer", "machine learning", "backend", "software", "python"],
@@ -281,6 +287,190 @@ def filter_relevant_jobs(
     return relevant
 
 
+NON_TECH_NOISE = (
+    "account executive",
+    "recruiter",
+    "talent",
+    "counsel",
+    "legal",
+    "people ops",
+    "finance",
+    "payroll",
+    "marketing",
+    "executive assistant",
+    "office operations",
+)
+
+ROLE_TIERS = (
+    (
+        30,
+        (
+            "forward deployed",
+            "solutions engineer",
+            "field engineer",
+            "implementation",
+            "integration",
+            "applied ai",
+            "ai agent",
+            "demo engineer",
+        ),
+        "TIER-1-NICHE",
+    ),
+    (
+        20,
+        (
+            "ai engineer",
+            "ai systems",
+            "backend",
+            "python",
+            "product engineer",
+            "developer advocate",
+            "solutions architect",
+        ),
+        "TIER-2-CORE",
+    ),
+    (
+        10,
+        ("software engineer", "ml engineer", "machine learning", "full stack", "engineer", "developer"),
+        "TIER-3-GENERAL",
+    ),
+)
+
+RESUME_SIGNALS = (
+    "python",
+    "sql",
+    "rest",
+    "api",
+    "node",
+    "agent",
+    "llm",
+    "hitl",
+    "human-in-the-loop",
+    "enterprise",
+    "workflow",
+    "fintech",
+    "healthcare",
+)
+
+INDIA_PATTERN = re.compile(
+    r"\b(india|bangalore|bengaluru|hyderabad|pune|mumbai|delhi|gurgaon|gurugram|noida|chennai)\b",
+    re.IGNORECASE,
+)
+REMOTE_PATTERN = re.compile(r"\b(remote|distributed|apac|singapore|dubai)\b", re.IGNORECASE)
+EARLY_TITLE_KEYWORDS = ("junior", "associate", "early career", "new grad", "entry")
+SENIOR_TITLE_KEYWORDS = ("staff", "principal", "director", "vp", "head of", "senior")
+YOE_PATTERN = re.compile(
+    r"(\d+)\s*(?:\+|[-–to]+\s*\d+)?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:experience|exp)",
+    re.IGNORECASE,
+)
+LPA_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(?:[-–to]+\s*(\d+(?:\.\d+)?))?\s*lpa\b", re.IGNORECASE)
+
+
+# Called by: score_job_relevance (this file)
+def _score_role_tier(title_l: str) -> tuple[int, str | None]:
+    for points, keywords, tag in ROLE_TIERS:
+        if any(kw in title_l for kw in keywords):
+            return points, tag
+    return 0, None
+
+
+# Called by: score_job_relevance (this file)
+def _score_location(location: str, title: str, body: str) -> tuple[int, str]:
+    if INDIA_PATTERN.search(f"{location} {title} {body}"):
+        return 25, "INDIA"
+    if REMOTE_PATTERN.search(f"{location} {title}"):
+        return 10, "REMOTE/APAC"
+    return -15, "GLOBAL/ONSITE"
+
+
+# Called by: score_job_relevance (this file)
+def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str]]:
+    score = 0
+    tags: list[str] = []
+
+    if any(kw in title_l for kw in EARLY_TITLE_KEYWORDS):
+        score += 20
+        tags.append("EARLY-CAREER")
+    elif any(kw in title_l for kw in SENIOR_TITLE_KEYWORDS):
+        score -= 25
+        tags.append("SENIOR")
+
+    yoe_matches = YOE_PATTERN.findall(body)
+    if yoe_matches:
+        min_yoe = min(int(y) for y in yoe_matches)
+        if min_yoe <= 3:
+            score += 20
+            tags.append("0-3 YOE")
+        elif min_yoe >= 5:
+            score -= 25
+            tags.append("5+ YOE")
+
+    for low_str, high_str in LPA_PATTERN.findall(body):
+        low = float(low_str)
+        high = float(high_str) if high_str else low
+        if high >= 14.0 and low <= 25.0:
+            score += 15
+            tags.append("14-25 LPA")
+            break
+
+    return score, tags
+
+
+# Called by: rank_niche_jobs (this file) | tests: test_boards.py
+def score_job_relevance(job: dict) -> dict:
+    """Scores a normalized job posting across role niche, resume overlap, location, and seniority."""
+    title = job.get("title") or ""
+    title_l = title.lower()
+    location = job.get("location") or ""
+    body = job.get("raw_content") or ""
+    body_l = body.lower()
+
+    score = 0
+    tags: list[str] = []
+
+    role_pts, role_tag = _score_role_tier(title_l)
+    score += role_pts
+    if role_tag:
+        tags.append(role_tag)
+
+    signal_hits = sum(1 for sig in RESUME_SIGNALS if sig in body_l)
+    if signal_hits:
+        score += min(signal_hits * 3, 24)
+        tags.append(f"SIGNALS:{signal_hits}")
+
+    loc_pts, loc_tag = _score_location(location, title, body)
+    score += loc_pts
+    tags.append(loc_tag)
+
+    sen_pts, sen_tags = _score_seniority_and_comp(title_l, body)
+    score += sen_pts
+    tags.extend(sen_tags)
+
+    return {**job, "discovery_score": score, "discovery_tags": tags}
+
+
+# Called by: ingest_live_board_and_rank (this file) | tests: test_boards.py
+def rank_niche_jobs(jobs: list[dict], india_only: bool = False) -> list[dict]:
+    """Filters out non-technical noise and ranks technical jobs by candidate fit descending."""
+    ranked: list[dict] = []
+    for job in jobs:
+        title_l = (job.get("title") or "").lower()
+        if any(noise in title_l for noise in NON_TECH_NOISE):
+            continue
+
+        scored = score_job_relevance(job)
+        if not any(tag.startswith("TIER-") for tag in scored["discovery_tags"]):
+            continue
+        if india_only and "INDIA" not in scored["discovery_tags"]:
+            continue
+
+        ranked.append(scored)
+
+    ranked.sort(key=lambda j: j["discovery_score"], reverse=True)
+    return ranked
+
+
+# Called by: __main__ (this file)
 async def ingest_live_board_and_rank(
     company_slug: str,
     platform: str = "auto",
@@ -300,8 +490,8 @@ async def ingest_live_board_and_rank(
     all_jobs, detected_platform = await fetch_live_jobs(company_slug, platform=platform)
     print(f"      Connected via: {detected_platform.upper()} (Found {len(all_jobs)} total open positions).")
 
-    relevant_jobs = filter_relevant_jobs(all_jobs)
-    print(f"      Filtered to {len(relevant_jobs)} relevant engineering/technical roles.")
+    relevant_jobs = rank_niche_jobs(all_jobs)
+    print(f"      Ranked {len(relevant_jobs)} relevant engineering/technical roles by niche & resume fit.")
 
     if not relevant_jobs:
         print("\nNo matching technical jobs found for this company.")

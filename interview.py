@@ -37,6 +37,7 @@ class InterviewBattlecard(BaseModel):
     questions: list[InterviewQuestion]
 
 
+# Called by: async_generate_interview_battlecard (this file) | tests: test_interview.py
 def build_interview_prompt(job: JobPosting, match: MatchResult, resume_text: str) -> str:
     matching_str = ", ".join(match.matching_skills) if match.matching_skills else "General engineering"
     missing_str = ", ".join(match.missing_skills) if match.missing_skills else "None"
@@ -99,6 +100,7 @@ Output ONLY a JSON object strictly matching this schema:
 """
 
 
+# Called by: standalone (no core callers) | tests: test_interview.py
 async def async_generate_interview_battlecard(
     job: JobPosting,
     match: MatchResult,
@@ -131,6 +133,7 @@ async def async_generate_interview_battlecard(
             await asyncio.sleep(delay)
 
 
+# Called by: standalone (no core callers) | tests: test_interview.py
 def save_interview_battlecard(
     battlecard: InterviewBattlecard,
     output_dir: str = "applications",

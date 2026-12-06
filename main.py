@@ -42,6 +42,7 @@ init_db()
 app = FastAPI()
 
 
+# Called by: FastAPI POST /extract
 @app.post("/extract", response_model=JobPosting)
 async def extract(request: JobRequest) -> JobPosting:
     result = await async_extract_job(request.posting)
@@ -49,6 +50,7 @@ async def extract(request: JobRequest) -> JobPosting:
     return result
 
 
+# Called by: FastAPI POST /match
 @app.post("/match", response_model=MatchResult)
 async def match(request: MatchRequest) -> MatchResult:
     job = await async_extract_job(request.posting)
@@ -57,6 +59,7 @@ async def match(request: MatchRequest) -> MatchResult:
     return match_job_and_resume(job, candidate)
 
 
+# Called by: FastAPI POST /match-all
 @app.post("/match-all", response_model=list[JobMatchItem])
 async def match_all(request: ResumeRequest) -> list[JobMatchItem]:
     candidate = await async_extract_resume(request.resume)
@@ -77,6 +80,7 @@ async def match_all(request: ResumeRequest) -> list[JobMatchItem]:
     return results
 
 
+# Called by: FastAPI POST /cover-letter
 @app.post("/cover-letter", response_model=CoverLetterResponse)
 async def generate_letter(request: CoverLetterRequest) -> CoverLetterResponse:
     resume_text = request.resume.strip()
