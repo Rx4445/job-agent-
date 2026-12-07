@@ -187,6 +187,76 @@ def markdown_to_pdf_resume(
     return output_pdf_path
 
 
+# Called by: agent.py (save_application_packet) | tests: test_pdf_generator.py
+def cover_letter_to_pdf(
+    cover_letter_text: str,
+    output_pdf_path: str,
+    candidate_name: str = "Aarya Pradhan",
+    contact_line: str = "+91-8217044923 | Aryavpradhan03@gmail.com | github.com/Rx4445",
+) -> str:
+    """Converts a tailored cover letter string into a clean, upload-ready PDF."""
+    os.makedirs(os.path.dirname(os.path.abspath(output_pdf_path)), exist_ok=True)
+
+    doc = SimpleDocTemplate(
+        output_pdf_path,
+        pagesize=letter,
+        leftMargin=54,
+        rightMargin=54,
+        topMargin=54,
+        bottomMargin=54,
+    )
+
+    header_name_style = ParagraphStyle(
+        "LetterHeaderName",
+        fontName="Helvetica-Bold",
+        fontSize=15,
+        leading=19,
+        textColor=colors.HexColor("#0F172A"),
+        spaceAfter=2,
+    )
+    header_contact_style = ParagraphStyle(
+        "LetterHeaderContact",
+        fontName="Helvetica",
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor("#475569"),
+        spaceAfter=6,
+    )
+    letter_body_style = ParagraphStyle(
+        "LetterBody",
+        fontName="Helvetica",
+        fontSize=10.5,
+        leading=14.5,
+        textColor=colors.HexColor("#1E293B"),
+        spaceAfter=6,
+    )
+
+    story = [Paragraph(clean_markdown_inline(candidate_name), header_name_style)]
+    if contact_line:
+        story.append(Paragraph(clean_markdown_inline(contact_line), header_contact_style))
+    story.append(
+        HRFlowable(
+            width="100%",
+            thickness=0.75,
+            color=colors.HexColor("#CBD5E1"),
+            spaceBefore=2,
+            spaceAfter=14,
+        )
+    )
+
+    paragraphs = re.split(r"\n\s*\n", (cover_letter_text or "").strip())
+    for block in paragraphs:
+        cleaned_block = block.strip()
+        if not cleaned_block:
+            continue
+        formatted_lines = [clean_markdown_inline(line) for line in cleaned_block.splitlines()]
+        story.append(Paragraph("<br/>".join(formatted_lines), letter_body_style))
+        story.append(Spacer(1, 6))
+
+    doc.build(story)
+    return output_pdf_path
+
+
 if __name__ == "__main__":
     resume_file = "resume.md"
     output_file = "applications/Aarya_Pradhan_Resume.pdf"

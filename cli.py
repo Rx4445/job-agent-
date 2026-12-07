@@ -88,6 +88,8 @@ async def main():
     print(f"Final Decision: {state.decision}")
     if state.decision == "APPROVED":
         print(f"Application Packet: {state.output_path}")
+        if state.cover_letter_pdf_path:
+            print(f"Cover Letter PDF:   {state.cover_letter_pdf_path}")
         if state.outreach_path:
             print(f"Cold Outreach Packet: {state.outreach_path}")
         if state.cover_letter:

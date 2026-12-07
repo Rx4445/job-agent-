@@ -3,7 +3,7 @@ import shutil
 import tempfile
 import unittest
 
-from pdf_generator import clean_markdown_inline, markdown_to_pdf_resume
+from pdf_generator import clean_markdown_inline, cover_letter_to_pdf, markdown_to_pdf_resume
 from pypdf import PdfReader
 
 
@@ -70,6 +70,30 @@ class TestPdfGenerator(unittest.TestCase):
             result_path = markdown_to_pdf_resume(real_resume, out_pdf)
             self.assertTrue(os.path.exists(result_path))
             self.assertGreater(os.path.getsize(result_path), 5000)
+
+    def test_cover_letter_to_pdf_creates_valid_pdf_with_text(self):
+        letter = (
+            "Hi Cloudflare Team,\n\n"
+            "I build **Python & SQL** systems with `AsyncIO` & ReportLab.\n\n"
+            "Best,\nAarya Pradhan\n+91-8217044923"
+        )
+        out_pdf = os.path.join(self.test_dir, "cover_letter.pdf")
+        result_path = cover_letter_to_pdf(letter, out_pdf)
+
+        self.assertTrue(os.path.exists(result_path))
+        reader = PdfReader(result_path)
+        self.assertEqual(len(reader.pages), 1)
+        extracted = reader.pages[0].extract_text()
+        self.assertIn("Aarya Pradhan", extracted)
+        self.assertIn("Hi Cloudflare Team,", extracted)
+        self.assertIn("Python & SQL", extracted)
+
+    def test_cover_letter_to_pdf_handles_empty_text(self):
+        out_pdf = os.path.join(self.test_dir, "empty_letter.pdf")
+        result_path = cover_letter_to_pdf("   ", out_pdf)
+        self.assertTrue(os.path.exists(result_path))
+        with open(result_path, "rb") as f:
+            self.assertEqual(f.read(5), b"%PDF-")
 
 
 if __name__ == "__main__":

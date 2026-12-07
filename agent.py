@@ -9,6 +9,7 @@ from resume import Resume, async_extract_resume
 from matcher import MatchResult, match_job_and_resume
 from auditor import AuditCritique, async_generate_audited_cover_letter
 from outreach import OutreachDraft, async_generate_outreach, save_outreach_packet
+from pdf_generator import cover_letter_to_pdf
 from db import (
     compute_resume_hash,
     get_candidate_profile,
@@ -30,6 +31,7 @@ class AgentState:
     audit_history: list[AuditCritique] = field(default_factory=list)
     outreach_draft: OutreachDraft | None = None
     outreach_path: str | None = None
+    cover_letter_pdf_path: str | None = None
     output_path: str | None = None
     logs: list[str] = field(default_factory=list)
 
@@ -120,6 +122,16 @@ def save_application_packet(state: AgentState, output_dir: str = "applications")
 
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(content)
+
+    if state.cover_letter:
+        pdf_filename = f"{company}_{title}_Cover_Letter_{date_str}.pdf"
+        pdf_path = os.path.join(output_dir, pdf_filename)
+        candidate_name = state.candidate.name if state.candidate else "Aarya Pradhan"
+        state.cover_letter_pdf_path = cover_letter_to_pdf(
+            state.cover_letter,
+            output_pdf_path=pdf_path,
+            candidate_name=candidate_name,
+        )
 
     return filepath
 
