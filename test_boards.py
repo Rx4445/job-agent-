@@ -11,6 +11,7 @@ from boards import (
     filter_relevant_jobs,
     rank_niche_jobs,
     score_job_relevance,
+    sweep_watchlist,
 )
 
 
@@ -390,6 +391,93 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         ranked_india = rank_niche_jobs(jobs, india_only=True)
         self.assertEqual(len(ranked_india), 2)
         self.assertEqual(ranked_india[0]["title"], "AI Solutions Engineer")
+
+    @patch("boards.generate_batch_applications", new_callable=AsyncMock)
+    @patch("boards.save_job")
+    @patch("boards.async_extract_job", new_callable=AsyncMock)
+    @patch("boards.get_existing_job", return_value=None)
+    @patch("boards.get_candidate_profile")
+    @patch("boards.load_resume_text", return_value="Resume text...")
+    @patch("boards.fetch_live_jobs", new_callable=AsyncMock)
+    async def test_sweep_watchlist_concurrent_skips_errors_and_evaluates_top_india(
+        self, mock_fetch_live, mock_load_resume, mock_get_profile, mock_get_existing, mock_extract_job, mock_save_job, mock_gen
+    ):
+        from extract import JobPosting
+
+        async def fake_fetch(slug, platform="auto"):
+            if slug == "badcorp":
+                raise ValueError("Not found")
+            if slug == "sarvam":
+                return (
+                    [
+                        {
+                            "id": "s1",
+                            "title": "AI Solutions Engineer",
+                            "company": "Sarvam",
+                            "location": "Bengaluru, India",
+                            "raw_content": "Python SQL LLM agent workflows 1-2 years of experience",
+                            "url": "https://jobs.ashbyhq.com/sarvam/s1",
+                        }
+                    ],
+                    "ashby",
+                )
+            return (
+                [
+                    {
+                        "id": "u1",
+                        "title": "Senior Backend Engineer",
+                        "company": "UsCorp",
+                        "location": "San Francisco, CA",
+                        "raw_content": "7+ years of experience",
+                        "url": "https://boards.greenhouse.io/uscorp/jobs/u1",
+                    }
+                ],
+                "greenhouse",
+            )
+
+        mock_fetch_live.side_effect = fake_fetch
+        mock_get_profile.return_value = {
+            "name": "Aarya Pradhan",
+            "experience_years": 1,
+            "field": "AI Engineering",
+            "skills": ["Python", "SQL"],
+        }
+        mock_extract_job.return_value = JobPosting(
+            title="AI Solutions Engineer", company="Sarvam", skills=["Python", "SQL"]
+        )
+
+        results = await sweep_watchlist(
+            companies=["sarvam", "badcorp", "uscorp"],
+            india_only=True,
+            limit=3,
+            auto_generate_approved=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].job.company, "Sarvam")
+        self.assertEqual(results[0].decision, "APPROVED")
+        mock_extract_job.assert_called_once()
+
+    @patch("boards.async_extract_job", new_callable=AsyncMock)
+    @patch("boards.fetch_live_jobs", new_callable=AsyncMock)
+    async def test_sweep_watchlist_discover_only_uses_zero_llm_tokens(self, mock_fetch_live, mock_extract_job):
+        mock_fetch_live.return_value = (
+            [
+                {
+                    "id": "c1",
+                    "title": "Forward Deployed Engineer",
+                    "company": "Composio",
+                    "location": "Bengaluru, India",
+                    "raw_content": "Python APIs agents",
+                    "url": "https://jobs.ashbyhq.com/composio/c1",
+                }
+            ],
+            "ashby",
+        )
+
+        results = await sweep_watchlist(companies=["composio"], discover_only=True)
+        self.assertEqual(results, [])
+        mock_extract_job.assert_not_called()
 
 
 if __name__ == "__main__":

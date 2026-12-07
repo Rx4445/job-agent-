@@ -470,37 +470,31 @@ def rank_niche_jobs(jobs: list[dict], india_only: bool = False) -> list[dict]:
     return ranked
 
 
-# Called by: __main__ (this file)
-async def ingest_live_board_and_rank(
-    company_slug: str,
-    platform: str = "auto",
-    limit: int = 5,
+DEFAULT_WATCHLIST = (
+    "sarvam",
+    "composio",
+    "anthropic",
+    "databricks",
+    "druva",
+    "rubrik",
+    "zscaler",
+    "cloudflare",
+    "observeai",
+    "assemblyai",
+    "linear",
+    "cohere",
+)
+
+
+# Called by: ingest_live_board_and_rank, sweep_watchlist (this file)
+async def _evaluate_and_dispatch_jobs(
+    target_jobs: list[dict],
     resume_path: str = "resume.md",
     auto_generate_approved: bool = False,
     output_dir: str = "applications",
 ) -> list[BatchJobResult]:
-    """Fetches real jobs from Greenhouse/Lever, filters relevant engineering roles, scores and ranks them."""
-    init_db()
-    print("=" * 80)
-    print(f"      LIVE BOARD INGESTION: '{company_slug.upper()}' (PLATFORM: {platform.upper()})      ")
-    print("=" * 80)
-
-    # 1. Fetch & Filter Live Postings via Unified Router
-    print(f"\n[1/4] Querying {platform.capitalize()} ATS for '{company_slug}' open positions...")
-    all_jobs, detected_platform = await fetch_live_jobs(company_slug, platform=platform)
-    print(f"      Connected via: {detected_platform.upper()} (Found {len(all_jobs)} total open positions).")
-
-    relevant_jobs = rank_niche_jobs(all_jobs)
-    print(f"      Ranked {len(relevant_jobs)} relevant engineering/technical roles by niche & resume fit.")
-
-    if not relevant_jobs:
-        print("\nNo matching technical jobs found for this company.")
-        return []
-
-    target_jobs = relevant_jobs[:limit]
-    print(f"      Evaluating top {len(target_jobs)} roles (limit={limit})...\n")
-
-    # 2. Ingest Candidate Profile (from 0ms SQLite Cache)
+    """Loads cached resume, deduplicates and extracts target jobs, ranks fit, and dispatches packets."""
+    # Ingest Candidate Profile (from 0ms SQLite Cache)
     resume_text = load_resume_text(resume_path)
     resume_hash = compute_resume_hash(resume_text)
     cached_profile = get_candidate_profile(resume_hash)
@@ -520,7 +514,7 @@ async def ingest_live_board_and_rank(
             resume_hash, candidate.name, candidate.experience_years, candidate.field, candidate.skills
         )
 
-    # 3. Process Each Job (Deduplicated against SQLite)
+    # Process Each Job (Deduplicated against SQLite)
     print(f"\n[3/4] Processing and scoring {len(target_jobs)} jobs against resume...")
     results: list[BatchJobResult] = []
 
@@ -535,7 +529,6 @@ async def ingest_live_board_and_rank(
         else:
             print(f"  [{i}/{len(target_jobs)}] Extracting requirements for '{title}' via Gemini...")
             job = await async_extract_job(j["raw_content"])
-            # Ensure title & company from Greenhouse are preserved if model generalizes
             if not job.title or job.title.lower() == "not specified":
                 job.title = title
             if not job.company or job.company.lower() == "not specified":
@@ -547,18 +540,18 @@ async def ingest_live_board_and_rank(
 
         results.append(
             BatchJobResult(
-                source_file=j.get("url", f"greenhouse:{j['id']}"),
+                source_file=j.get("url", f"ats:{j.get('id', '')}"),
                 job=job,
                 match=match,
                 decision=decision,
             )
         )
 
-    # 4. Rank by Match Score Descending & Render
+    # Rank by Match Score Descending & Render
     results.sort(key=lambda r: r.match.match_score, reverse=True)
     render_leaderboard(results)
 
-    # 5. Application Dispatch Gate
+    # Application Dispatch Gate
     if auto_generate_approved:
         approved = [r for r in results if r.decision == "APPROVED"]
         if approved:
@@ -595,22 +588,168 @@ async def ingest_live_board_and_rank(
     return results
 
 
+# Called by: __main__ (this file) | tests: test_boards.py
+async def ingest_live_board_and_rank(
+    company_slug: str,
+    platform: str = "auto",
+    limit: int = 5,
+    resume_path: str = "resume.md",
+    auto_generate_approved: bool = False,
+    output_dir: str = "applications",
+    india_only: bool = False,
+) -> list[BatchJobResult]:
+    """Fetches real jobs from Greenhouse/Lever/Ashby, ranks niche fit, scores, and dispatches packets."""
+    init_db()
+    print("=" * 80)
+    print(f"      LIVE BOARD INGESTION: '{company_slug.upper()}' (PLATFORM: {platform.upper()})      ")
+    print("=" * 80)
+
+    # 1. Fetch & Rank Live Postings via Unified Router
+    print(f"\n[1/4] Querying {platform.capitalize()} ATS for '{company_slug}' open positions...")
+    all_jobs, detected_platform = await fetch_live_jobs(company_slug, platform=platform)
+    print(f"      Connected via: {detected_platform.upper()} (Found {len(all_jobs)} total open positions).")
+
+    relevant_jobs = rank_niche_jobs(all_jobs, india_only=india_only)
+    print(f"      Ranked {len(relevant_jobs)} relevant engineering/technical roles by niche & resume fit.")
+
+    if not relevant_jobs:
+        print("\nNo matching technical jobs found for this company.")
+        return []
+
+    target_jobs = relevant_jobs[:limit]
+    print(f"      Evaluating top {len(target_jobs)} roles (limit={limit})...\n")
+
+    return await _evaluate_and_dispatch_jobs(
+        target_jobs,
+        resume_path=resume_path,
+        auto_generate_approved=auto_generate_approved,
+        output_dir=output_dir,
+    )
+
+
+# Called by: __main__ (this file) | tests: test_boards.py
+async def sweep_watchlist(
+    companies: list[str] | tuple[str, ...] = DEFAULT_WATCHLIST,
+    india_only: bool = False,
+    limit: int = 5,
+    max_concurrency: int = 5,
+    resume_path: str = "resume.md",
+    auto_generate_approved: bool = False,
+    output_dir: str = "applications",
+    discover_only: bool = False,
+) -> list[BatchJobResult]:
+    """Concurrently sweeps multiple company ATS boards, ranks niche fit (0 tokens), and evaluates top matches."""
+    init_db()
+    clean_companies = [c.strip().lower() for c in companies if c.strip()]
+    print("=" * 85)
+    print(f"      CONCURRENT WATCHLIST SWEEP ({len(clean_companies)} COMPANIES | INDIA_ONLY={india_only})      ")
+    print("=" * 85)
+
+    sem = asyncio.Semaphore(max_concurrency)
+
+    async def _fetch_one(slug: str) -> list[dict]:
+        async with sem:
+            try:
+                jobs, plat = await fetch_live_jobs(slug, platform="auto")
+                print(f"  [OK]   {slug:<14} ({plat:<10}) -> {len(jobs)} jobs")
+                return [{**j, "ats_platform": plat} for j in jobs]
+            except Exception as e:
+                print(f"  [SKIP] {slug:<14} -> {e}")
+                return []
+
+    print("\n[1/4] Fetching ATS boards concurrently...")
+    per_company_jobs = await asyncio.gather(*(_fetch_one(slug) for slug in clean_companies))
+    all_jobs = [job for company_jobs in per_company_jobs for job in company_jobs]
+
+    ranked = rank_niche_jobs(all_jobs, india_only=india_only)
+    print(f"\n      Total fetched: {len(all_jobs)} | Technical ranked: {len(ranked)}")
+
+    if not ranked:
+        print("\nNo matching technical jobs found across watchlist.")
+        return []
+
+    preview_count = min(15, len(ranked))
+    print(f"\n--- TOP {preview_count} DISCOVERY MATCHES (0 GEMINI TOKENS) ---")
+    for rank, j in enumerate(ranked[:preview_count], 1):
+        tags = ", ".join(j["discovery_tags"])
+        plat = j.get("ats_platform", "ats")
+        print(f"  {rank:2d}. [{j['discovery_score']:3d} pts] {j['company']} ({plat}) - {j['title']}")
+        print(f"      Loc: {j['location']} | Tags: [{tags}]")
+        print(f"      URL: {j['url']}")
+
+    if discover_only:
+        print("\n[DISCOVER-ONLY] Skipping Gemini extraction (0 tokens consumed).")
+        return []
+
+    target_jobs = ranked[:limit]
+    print(f"\n      Sending top {len(target_jobs)} roles (limit={limit}) to Gemini evaluation...\n")
+
+    return await _evaluate_and_dispatch_jobs(
+        target_jobs,
+        resume_path=resume_path,
+        auto_generate_approved=auto_generate_approved,
+        output_dir=output_dir,
+    )
+
+
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Multi-Platform Live Job Board Ingestion Agent (Greenhouse, Lever & Ashby)")
-    parser.add_argument("--company", "-c", required=True, help="Company slug (e.g. cloudflare, observeai, palantir, hasura)")
-    parser.add_argument("--platform", "-p", default="auto", choices=["auto", "greenhouse", "lever", "ashby"], help="ATS platform (default: auto)")
+    parser = argparse.ArgumentParser(
+        description="Multi-Platform Live Job Board Ingestion Agent (Greenhouse, Lever & Ashby)"
+    )
+    parser.add_argument(
+        "--company", "-c", default=None, help="Single company slug (e.g. cloudflare, sarvam, palantir)"
+    )
+    parser.add_argument(
+        "--watchlist",
+        "-w",
+        default=None,
+        help="Comma-separated company slugs to sweep concurrently, or 'default'",
+    )
+    parser.add_argument(
+        "--platform",
+        "-p",
+        default="auto",
+        choices=["auto", "greenhouse", "lever", "ashby"],
+        help="ATS platform for single-company mode (default: auto)",
+    )
     parser.add_argument("--limit", "-l", type=int, default=3, help="Max number of jobs to evaluate (default: 3)")
+    parser.add_argument("--india-only", action="store_true", help="Filter strictly to India-tagged roles")
+    parser.add_argument(
+        "--discover-only",
+        action="store_true",
+        help="Watchlist mode: rank & print top matches with 0 Gemini tokens (skip extraction)",
+    )
     parser.add_argument("--auto-generate", action="store_true", help="Auto-generate packets for approved jobs")
     args = parser.parse_args()
 
-    asyncio.run(
-        ingest_live_board_and_rank(
-            company_slug=args.company,
-            platform=args.platform,
-            limit=args.limit,
-            auto_generate_approved=args.auto_generate,
+    if not args.company and not args.watchlist:
+        parser.error("Provide either --company (-c) or --watchlist (-w).")
+
+    if args.watchlist:
+        target_list = (
+            list(DEFAULT_WATCHLIST)
+            if args.watchlist.strip().lower() == "default"
+            else [s.strip() for s in args.watchlist.split(",") if s.strip()]
         )
-    )
+        asyncio.run(
+            sweep_watchlist(
+                companies=target_list,
+                india_only=args.india_only,
+                limit=args.limit,
+                auto_generate_approved=args.auto_generate,
+                discover_only=args.discover_only,
+            )
+        )
+    else:
+        asyncio.run(
+            ingest_live_board_and_rank(
+                company_slug=args.company,
+                platform=args.platform,
+                limit=args.limit,
+                auto_generate_approved=args.auto_generate,
+                india_only=args.india_only,
+            )
+        )
 
