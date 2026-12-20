@@ -150,13 +150,15 @@ Stage 12 checklist (Production End-to-End Evaluation Benchmark & Final Packaging
 - [x] Built Stage 13 Step 2: Non-Exclusive Weighted Job Scorer (`score_job_relevance`, `rank_niche_jobs` in `boards.py`) scoring niche role tiers, resume signals, India/Remote location (including body text on dirty tags), and 0-3 YoE / 14-25 LPA fit; wired into `ingest_live_board_and_rank` + added 3 unit tests in `test_boards.py` and `# Called by:` annotations across all 17 core `.py` files (104 automated tests passing in 1.22s).
 - [x] Added Cover Letter PDF Generator (`cover_letter_to_pdf` in `pdf_generator.py`), wired into `save_application_packet` (`agent.py`) and `cli.py`, added 2 unit tests in `test_pdf_generator.py` (106 automated tests passing in 0.81s), and compiled `Cloudflare_Response_Engineer_Cover_Letter_20261206.pdf`.
 - [x] Built Stage 13 Step 3: Concurrent Multi-Company Watchlist Sweeper (`sweep_watchlist`, `DEFAULT_WATCHLIST`, shared `_evaluate_and_dispatch_jobs` helper, `--watchlist` / `--india-only` / `--discover-only` flags in `boards.py`) + 2 unit tests in `test_boards.py` and docs in `docs/stage13_ashby_niche_sweeper.md` (108 automated tests passing).
+- [x] Built Stage 14: Email Scanner & Application Tracker (`applications` + `processed_emails` tables and status-progression upsert in `db.py`, read-only Gmail IMAP scanner + 0-token pre-filter + Gemini structured classifier + CSV export + `--log` CLI in `tracker.py`, placeholder keys in `.env.example`, docs in `docs/stage14_application_tracker.md`, +2 tests in `test_db.py` and +7 tests in `test_tracker.py`; 117 automated tests passing in 3.68s).
 
 ## In progress
-- [x] Stage 13 Complete! (Ashby ATS + Weighted Niche Scorer + Concurrent Watchlist Sweeper + Cover Letter PDFs) 🎉
+- [x] Stage 14 Complete! (Email Scanner & Application Tracker CSV) 🎉
 
 ## Next
+- [ ] Configure Gmail App Password in `.env` and run live `tracker.py` sync
 - [ ] Live Recruiter Ingestion Sweeps & Job Search Applications
-- [ ] Technical Interview Demonstrations & Portfolio Presentation
+- [ ] Brainstorm & start Project 2 to boost hiring odds
 
 
 ## Decisions made

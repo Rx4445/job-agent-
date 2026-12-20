@@ -10,9 +10,9 @@ Tracking active engineering hours, feature delivery velocity, test suite growth,
 ```mermaid
 xychart-beta
     title "Active Engineering Session Hours"
-    x-axis ["Nov 11 (S1)", "Nov 12 (S2)", "Nov 14 (S3)", "Nov 15 (S4)", "Nov 16 (S5)", "Nov 17 (S6)", "Nov 20 (S7)", "Nov 21 (S8)", "Nov 22 (S9)", "Nov 23 (S10)", "Nov 24 (S11)", "Nov 24 (S12)", "Nov 24 (S13)", "Nov 25 (S14)", "Nov 25 (S15)", "Nov 26 (S16)", "Nov 26 (S17)", "Nov 26 (S18)"]
+    x-axis ["Nov 11 (S1)", "Nov 12 (S2)", "Nov 14 (S3)", "Nov 15 (S4)", "Nov 16 (S5)", "Nov 17 (S6)", "Nov 20 (S7)", "Nov 21 (S8)", "Nov 22 (S9)", "Nov 23 (S10)", "Nov 24 (S11)", "Nov 24 (S12)", "Nov 24 (S13)", "Nov 25 (S14)", "Nov 25 (S15)", "Nov 26 (S16)", "Nov 26 (S17)", "Nov 26 (S18)", "Nov 26 (S19)", "Nov 26 (S20)", "Nov 26 (S21)", "Nov 27 (S22)", "Dec 16 (S23)", "Dec 16 (S24)", "Dec 17 (S25)"]
     y-axis "Active Hours" 0 --> 6
-    bar [1.5, 3.1, 2.0, 4.5, 0.9, 1.8, 2.2, 2.5, 2.4, 0.2, 0.3, 0.2, 0.2, 0.8, 0.3, 0.5, 0.2, 0.6]
+    bar [1.5, 3.1, 2.0, 4.5, 0.9, 1.8, 2.2, 2.5, 2.4, 0.2, 0.3, 0.2, 0.2, 0.8, 0.3, 0.5, 0.2, 0.6, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2]
 ```
 
 ### 2. Automated Test Suite Reliability Growth
@@ -43,6 +43,106 @@ xychart-beta
 ---
 
 ## Session History Log
+
+### Session #25 — Dec 17, 2026 (One-by-One Packet Delivery Workflow & Databricks FDE Packet)
+- **Time Window:** Dec 17 09:13 – 09:15 IST
+- **Active Duration:** **~10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Morning Quick Alignment
+- **Planned Target:** Add one-by-one packet delivery rule to `GEMINI.md` and deliver Packet 1 (Databricks FDE) with outreach routing.
+- **Accomplished:**
+  - Updated `GEMINI.md` with explicit one-by-one packet delivery + "who to send what to" workflow rule.
+  - Logged Sessions #23 & #24 in `METRICS.md`.
+  - Delivered complete Packet 1 of 3 (Databricks FDE) with portal URL, PDFs, email format (`first.last@databricks.com`), LinkedIn recruiter/manager queries, cold email, and DM.
+- **Scope Velocity:** **100% of session target achieved**.
+- **Test Suite:** **108 / 108** (per `PROGRESS.md` Stage 13 baseline).
+- **Roadmap Completion:** **100.0% + Stage 13 Complete**.
+
+---
+
+### Session #24 — Dec 16, 2026 (Full Watchlist Sweep & Packet Generation)
+- **Time Window:** Dec 16 12:00 – 12:04 IST
+- **Active Duration:** **~10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Focused Execution
+- **Planned Target:** Run full watchlist evaluation (`--limit 6 --auto-generate`) and triage roles into apply/skip verdicts with packets.
+- **Accomplished:**
+  - Evaluated top 6 India-ranked roles across 2,916 fetched jobs (`4 APPROVED`, `2 ABORTED`).
+  - Generated audited packets + PDF cover letters for Databricks FDE (`100%`, Auditor `9/10`), Composio APM (`75%`, Auditor `9/10`), and Anthropic Applied AI Architect (`75%`, Auditor `9/10`).
+  - Flagged Zscaler Sr SDE (Backend Dev - C) as a `SKIP` despite `77.8%` keyword score because Auditor (`6/10`) caught missing C/Linux/GDB evidence.
+- **Scope Velocity:** **100% of sweep & triage target achieved**.
+- **Test Suite:** **108 / 108** (per `PROGRESS.md` Stage 13 baseline).
+- **Roadmap Completion:** **100.0% + Stage 13 Complete**.
+
+---
+
+### Session #23 — Dec 16, 2026 (Watchlist Discovery Sweep)
+- **Time Window:** Dec 16 09:12 – 09:15 IST (plus sandbox unblock at 11:26 IST)
+- **Active Duration:** **~10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Morning Quick Check
+- **Planned Target:** Review latest repo state and run 0-token India watchlist discovery sweep.
+- **Accomplished:**
+  - Diagnosed sandbox outbound network block on `boards.py` and executed live 12-company sweep (`2,916` fetched, `153` India technical matches, `0` Gemini tokens).
+- **Scope Velocity:** **100% of discovery target achieved**.
+- **Test Suite:** **108 / 108** (per `PROGRESS.md` Stage 13 baseline).
+- **Roadmap Completion:** **100.0% + Stage 13 Complete**.
+
+---
+
+### Session #22 — Nov 27, 2026 (Live Application Submission Initiation)
+- **Time Window:** Nov 27 10:55 – 11:00 IST
+- **Active Duration:** **10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Focused Alignment
+- **Planned Target:** Launch real-world submission workflow for AssemblyAI Applied AI Engineer role.
+- **Accomplished:**
+  - Extracted direct Greenhouse live job application link.
+  - Located compiled ATS resume PDF artifact (`applications/Aarya_Pradhan_Resume.pdf`).
+- **Scope Velocity:** **100% of setup achieved**.
+- **Test Suite:** **96 / 96 passing**.
+- **Roadmap Completion:** **100.0%**.
+
+---
+
+### Session #21 — Nov 26, 2026 (Outreach Formatting & Bulleted Proof-Point Analysis)
+- **Time Window:** Nov 26 23:19 – 23:25 IST
+- **Active Duration:** **10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Late Evening Alignment
+- **Planned Target:** Clarify cold email structures (modular packets vs assembled emails vs cover letters) and bulleted proof point layouts.
+- **Accomplished:**
+  - Deconstructed cold outreach architectures: modular toolkits vs high-impact bulleted email formats vs long-form cover letters.
+- **Scope Velocity:** **100% of format clarification achieved**.
+- **Test Suite:** **96 / 96 passing**.
+- **Roadmap Completion:** **100.0%**.
+
+---
+
+### Session #20 — Nov 26, 2026 (AssemblyAI Decision-Maker Research & Outreach Mapping)
+- **Time Window:** Nov 26 20:57 – 21:05 IST
+- **Active Duration:** **10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Evening Quick Sourcing
+- **Planned Target:** Identify direct email contacts, executive leadership, and hiring managers at AssemblyAI for the Applied AI Engineer opening.
+- **Accomplished:**
+  - Identified AssemblyAI standard email structure (`first@assemblyai.com` - 96% confidence).
+  - Mapped key decision makers: Ryan Seams (VP of Customer Solutions), Travis Kupsche (Director of Engineering), and Dylan Fox (Founder & CEO).
+  - Prepared personalized ready-to-send outreach template using generated Stage 11 packet.
+- **Scope Velocity:** **100% of sourcing objectives achieved**.
+- **Test Suite:** **96 / 96 passing**.
+- **Roadmap Completion:** **100.0%**.
+
+---
+
+### Session #19 — Nov 26, 2026 (ATS Parser Deconstruction & Feature Branch Merge)
+- **Time Window:** Nov 26 15:14 – 15:20 IST
+- **Active Duration:** **10 minutes** (0.17 hrs)
+- **Session Capacity:** Weekday Focused Alignment
+- **Planned Target:** Evaluate horizontal scan collision mechanics in multi-column ATS scraping, ReportLab XML escaping constraints, and merge feature branch into `main`.
+- **Accomplished:**
+  - Deconstructed ATS text coordinate parsing and XML entity escaping rules.
+  - Committed and merged `feature/resume-pdf-generator` into `main` and pushed to remote GitHub.
+  - Verified 96 automated tests passing in ~1.06s on `main`.
+- **Scope Velocity:** **100% of planned alignment achieved**.
+- **Test Suite:** **96 / 96 passing**.
+- **Roadmap Completion:** **100.0% + Verified PDF Generator**.
+
+---
 
 ### Session #18 — Nov 26, 2026 (Branching Strategy & ATS Resume PDF Generator)
 - **Time Window:** Nov 26 14:06 – 14:43 IST

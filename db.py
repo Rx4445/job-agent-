@@ -31,6 +31,31 @@ def init_db(db_path: str = DB_FILE):
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS applications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Applied',
+            applied_date TEXT DEFAULT '',
+            last_email_date TEXT DEFAULT '',
+            portal_url TEXT DEFAULT '',
+            sender TEXT DEFAULT '',
+            subject TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS processed_emails (
+            message_id TEXT PRIMARY KEY,
+            processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
     conn.commit()
     conn.close()
 
@@ -129,6 +154,154 @@ def get_candidate_profile(resume_hash: str, db_path: str = DB_FILE) -> dict | No
         "field": row[2],
         "skills": json.loads(row[3]),
     }
+
+
+STATUS_PRIORITY = {
+    "Applied": 1,
+    "Assessment": 2,
+    "Interview": 3,
+    "Offer": 4,
+    "Rejected": 5,
+}
+
+
+# Called by: tracker.py (async_sync_email_tracker) | tests: test_db.py
+def is_email_processed(message_id: str, db_path: str = DB_FILE) -> bool:
+    """Checks whether a Gmail Message-ID has already been processed."""
+    conn = sqlite3.connect(db_path)
+    row = conn.execute(
+        "SELECT 1 FROM processed_emails WHERE message_id = ?",
+        (message_id,),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+# Called by: tracker.py (async_sync_email_tracker) | tests: test_db.py
+def mark_email_processed(message_id: str, db_path: str = DB_FILE) -> None:
+    """Records a Gmail Message-ID so future scans skip it without burning tokens."""
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "INSERT OR IGNORE INTO processed_emails (message_id) VALUES (?)",
+        (message_id,),
+    )
+    conn.commit()
+    conn.close()
+
+
+# Called by: tracker.py (async_sync_email_tracker, main) | tests: test_db.py
+def upsert_application(
+    company: str,
+    role: str,
+    status: str = "Applied",
+    email_date: str = "",
+    sender: str = "",
+    subject: str = "",
+    portal_url: str = "",
+    notes: str = "",
+    db_path: str = DB_FILE,
+) -> str:
+    """Inserts a tracked job application or advances its status without regressing."""
+    clean_company = company.strip()
+    clean_role = role.strip()
+    clean_status = status.strip()
+
+    conn = sqlite3.connect(db_path)
+    row = conn.execute(
+        """
+        SELECT id, status, applied_date, last_email_date, portal_url, sender, subject, notes
+        FROM applications
+        WHERE LOWER(TRIM(company)) = LOWER(TRIM(?)) AND LOWER(TRIM(role)) = LOWER(TRIM(?))
+        """,
+        (clean_company, clean_role),
+    ).fetchone()
+
+    if row is None:
+        conn.execute(
+            """
+            INSERT INTO applications (company, role, status, applied_date, last_email_date, portal_url, sender, subject, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                clean_company,
+                clean_role,
+                clean_status,
+                email_date,
+                email_date,
+                portal_url,
+                sender,
+                subject,
+                notes,
+            ),
+        )
+        conn.commit()
+        conn.close()
+        return "inserted"
+
+    app_id, existing_status, existing_applied, existing_last_date, existing_url, existing_sender, existing_subject, existing_notes = row
+    existing_rank = STATUS_PRIORITY.get(existing_status, 0)
+    new_rank = STATUS_PRIORITY.get(clean_status, 0)
+
+    # Advance status if higher priority; otherwise keep existing unless email is strictly newer and not a regression to Applied
+    next_status = clean_status if new_rank >= existing_rank else existing_status
+    next_last_date = email_date if email_date and email_date >= (existing_last_date or "") else existing_last_date
+    next_applied = existing_applied or email_date
+    next_url = portal_url or existing_url
+    next_sender = sender if email_date and email_date >= (existing_last_date or "") else (existing_sender or sender)
+    next_subject = subject if email_date and email_date >= (existing_last_date or "") else (existing_subject or subject)
+    next_notes = notes or existing_notes
+
+    changed = (
+        next_status != existing_status
+        or next_last_date != existing_last_date
+        or next_url != existing_url
+        or next_notes != existing_notes
+    )
+    if not changed:
+        conn.close()
+        return "unchanged"
+
+    conn.execute(
+        """
+        UPDATE applications
+        SET status = ?, applied_date = ?, last_email_date = ?, portal_url = ?, sender = ?, subject = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (next_status, next_applied, next_last_date, next_url, next_sender, next_subject, next_notes, app_id),
+    )
+    conn.commit()
+    conn.close()
+    return "updated"
+
+
+# Called by: tracker.py (export_applications_csv) | tests: test_db.py
+def get_applications(db_path: str = DB_FILE) -> list[dict]:
+    """Returns all tracked applications ordered from most recently updated to oldest."""
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute(
+        """
+        SELECT id, company, role, status, applied_date, last_email_date, portal_url, sender, subject, notes, updated_at
+        FROM applications
+        ORDER BY COALESCE(NULLIF(last_email_date, ''), NULLIF(applied_date, ''), updated_at) DESC, id DESC
+        """
+    ).fetchall()
+    conn.close()
+    return [
+        {
+            "id": row[0],
+            "company": row[1],
+            "role": row[2],
+            "status": row[3],
+            "applied_date": row[4],
+            "last_email_date": row[5],
+            "portal_url": row[6],
+            "sender": row[7],
+            "subject": row[8],
+            "notes": row[9],
+            "updated_at": row[10],
+        }
+        for row in rows
+    ]
 
 
 if __name__ == "__main__":

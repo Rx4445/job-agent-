@@ -4,12 +4,16 @@ import unittest
 
 from db import (
     compute_resume_hash,
+    get_applications,
     get_candidate_profile,
     get_existing_job,
     get_jobs,
     init_db,
+    is_email_processed,
+    mark_email_processed,
     save_candidate_profile,
     save_job,
+    upsert_application,
 )
 
 
@@ -97,6 +101,56 @@ class TestDatabase(unittest.TestCase):
 
         missing = get_existing_job("Frontend Dev", "Nexus AI", db_path=self.db_path)
         self.assertIsNone(missing)
+
+    def test_processed_email_deduplication(self):
+        msg_id = "<msg-123@greenhouse.io>"
+        self.assertFalse(is_email_processed(msg_id, db_path=self.db_path))
+        mark_email_processed(msg_id, db_path=self.db_path)
+        self.assertTrue(is_email_processed(msg_id, db_path=self.db_path))
+        # Idempotent repeat call
+        mark_email_processed(msg_id, db_path=self.db_path)
+        self.assertTrue(is_email_processed(msg_id, db_path=self.db_path))
+
+    def test_upsert_application_advances_status_without_regression(self):
+        r1 = upsert_application(
+            company="Sarvam",
+            role="Strategic Deployment Engineer",
+            status="Applied",
+            email_date="2026-12-18",
+            sender="jobs@sarvam.ai",
+            subject="Thanks for applying",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r1, "inserted")
+
+        r2 = upsert_application(
+            company="sarvam",
+            role="strategic deployment engineer",
+            status="Interview",
+            email_date="2026-12-20",
+            sender="recruiting@sarvam.ai",
+            subject="Interview invite",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r2, "updated")
+
+        # Older Applied confirmation must not regress Interview status
+        r3 = upsert_application(
+            company="Sarvam",
+            role="Strategic Deployment Engineer",
+            status="Applied",
+            email_date="2026-12-17",
+            sender="noreply@sarvam.ai",
+            subject="Late copy",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r3, "unchanged")
+
+        apps = get_applications(db_path=self.db_path)
+        self.assertEqual(len(apps), 1)
+        self.assertEqual(apps[0]["status"], "Interview")
+        self.assertEqual(apps[0]["applied_date"], "2026-12-18")
+        self.assertEqual(apps[0]["last_email_date"], "2026-12-20")
 
 
 if __name__ == "__main__":
