@@ -360,7 +360,7 @@ REMOTE_PATTERN = re.compile(r"\b(remote|distributed|apac|singapore|dubai)\b", re
 EARLY_TITLE_KEYWORDS = ("junior", "associate", "early career", "new grad", "entry")
 SENIOR_TITLE_KEYWORDS = ("staff", "principal", "director", "vp", "head of", "senior", "manager")
 YOE_PATTERN = re.compile(
-    r"(\d+)\s*(?:\+|[-–to]+\s*\d+)?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:experience|exp)",
+    r"\b(\d{1,2})\s*(?:\+|[-–—]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:years?|yrs?)\b(?:\s+of\b)?(?:\s+[a-z/+-]+){0,3}\s+(?:experience|exp|in|building|working|leading|shipping|designing|developing)\b",
     re.IGNORECASE,
 )
 LPA_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(?:[-–to]+\s*(\d+(?:\.\d+)?))?\s*lpa\b", re.IGNORECASE)
@@ -384,7 +384,7 @@ def _score_location(location: str, title: str, body: str) -> tuple[int, str]:
 
 
 # Called by: score_job_relevance (this file)
-def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str]]:
+def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str], int | None]:
     score = 0
     tags: list[str] = []
 
@@ -395,14 +395,18 @@ def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str]]:
         score -= 25
         tags.append("SENIOR")
 
-    yoe_matches = YOE_PATTERN.findall(body)
-    if yoe_matches:
-        min_yoe = min(int(y) for y in yoe_matches)
-        if min_yoe <= 3:
+    # Use max plausible lower-bound YoE so "12+ years exp + 2+ years Python" isn't misread as 0-3 YoE
+    yoe_values = [int(y) for y in YOE_PATTERN.findall(body) if 1 <= int(y) <= 20]
+    required_min_yoe = max(yoe_values) if yoe_values else None
+    if required_min_yoe is not None:
+        if required_min_yoe <= 3:
             score += 20
             tags.append("0-3 YOE")
-        elif min_yoe >= 5:
-            score -= 25
+        elif required_min_yoe == 4:
+            score -= 10
+            tags.append("4 YOE")
+        else:
+            score -= 30
             tags.append("5+ YOE")
 
     for low_str, high_str in LPA_PATTERN.findall(body):
@@ -413,7 +417,7 @@ def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str]]:
             tags.append("14-25 LPA")
             break
 
-    return score, tags
+    return score, tags, required_min_yoe
 
 
 # Called by: rank_niche_jobs (this file) | tests: test_boards.py
@@ -442,15 +446,24 @@ def score_job_relevance(job: dict) -> dict:
     score += loc_pts
     tags.append(loc_tag)
 
-    sen_pts, sen_tags = _score_seniority_and_comp(title_l, body)
+    sen_pts, sen_tags, required_min_yoe = _score_seniority_and_comp(title_l, body)
     score += sen_pts
     tags.extend(sen_tags)
 
-    return {**job, "discovery_score": score, "discovery_tags": tags}
+    return {
+        **job,
+        "discovery_score": score,
+        "discovery_tags": tags,
+        "required_min_yoe": required_min_yoe,
+    }
 
 
-# Called by: ingest_live_board_and_rank (this file) | tests: test_boards.py
-def rank_niche_jobs(jobs: list[dict], india_only: bool = False) -> list[dict]:
+# Called by: ingest_live_board_and_rank, sweep_watchlist (this file) | tests: test_boards.py
+def rank_niche_jobs(
+    jobs: list[dict],
+    india_only: bool = False,
+    max_yoe: int | None = None,
+) -> list[dict]:
     """Filters out non-technical noise and ranks technical jobs by candidate fit descending."""
     ranked: list[dict] = []
     for job in jobs:
@@ -463,6 +476,12 @@ def rank_niche_jobs(jobs: list[dict], india_only: bool = False) -> list[dict]:
             continue
         if india_only and "INDIA" not in scored["discovery_tags"]:
             continue
+        if max_yoe is not None:
+            if "SENIOR" in scored["discovery_tags"]:
+                continue
+            req_yoe = scored.get("required_min_yoe")
+            if req_yoe is not None and req_yoe > max_yoe:
+                continue
 
         ranked.append(scored)
 
@@ -637,12 +656,15 @@ async def sweep_watchlist(
     auto_generate_approved: bool = False,
     output_dir: str = "applications",
     discover_only: bool = False,
+    max_yoe: int | None = None,
 ) -> list[BatchJobResult]:
     """Concurrently sweeps multiple company ATS boards, ranks niche fit (0 tokens), and evaluates top matches."""
     init_db()
     clean_companies = [c.strip().lower() for c in companies if c.strip()]
     print("=" * 85)
-    print(f"      CONCURRENT WATCHLIST SWEEP ({len(clean_companies)} COMPANIES | INDIA_ONLY={india_only})      ")
+    print(
+        f"      CONCURRENT WATCHLIST SWEEP ({len(clean_companies)} COMPANIES | INDIA_ONLY={india_only} | MAX_YOE={max_yoe})      "
+    )
     print("=" * 85)
 
     sem = asyncio.Semaphore(max_concurrency)
@@ -661,7 +683,7 @@ async def sweep_watchlist(
     per_company_jobs = await asyncio.gather(*(_fetch_one(slug) for slug in clean_companies))
     all_jobs = [job for company_jobs in per_company_jobs for job in company_jobs]
 
-    ranked = rank_niche_jobs(all_jobs, india_only=india_only)
+    ranked = rank_niche_jobs(all_jobs, india_only=india_only, max_yoe=max_yoe)
     print(f"\n      Total fetched: {len(all_jobs)} | Technical ranked: {len(ranked)}")
 
     if not ranked:
@@ -717,6 +739,12 @@ if __name__ == "__main__":
     parser.add_argument("--limit", "-l", type=int, default=3, help="Max number of jobs to evaluate (default: 3)")
     parser.add_argument("--india-only", action="store_true", help="Filter strictly to India-tagged roles")
     parser.add_argument(
+        "--max-yoe",
+        type=int,
+        default=None,
+        help="Exclude SENIOR titles and roles requiring more than N years of experience in body text",
+    )
+    parser.add_argument(
         "--discover-only",
         action="store_true",
         help="Watchlist mode: rank & print top matches with 0 Gemini tokens (skip extraction)",
@@ -740,6 +768,7 @@ if __name__ == "__main__":
                 limit=args.limit,
                 auto_generate_approved=args.auto_generate,
                 discover_only=args.discover_only,
+                max_yoe=args.max_yoe,
             )
         )
     else:

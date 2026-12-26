@@ -479,6 +479,44 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results, [])
         mock_extract_job.assert_not_called()
 
+    def test_score_job_relevance_uses_max_body_yoe_not_min(self):
+        job = score_job_relevance(
+            {
+                "title": "Solutions Architect",
+                "location": "Bengaluru, India",
+                "raw_content": "Requires 12+ years building distributed systems and 2+ years of Python experience.",
+            }
+        )
+        self.assertEqual(job["required_min_yoe"], 12)
+        self.assertIn("5+ YOE", job["discovery_tags"])
+        self.assertNotIn("0-3 YOE", job["discovery_tags"])
+
+    def test_rank_niche_jobs_max_yoe_filters_out_senior_and_high_yoe(self):
+        jobs = [
+            {
+                "title": "Applied AI Architect",
+                "location": "Bengaluru, India",
+                "raw_content": "7-10 years of software engineering experience.",
+            },
+            {
+                "title": "Staff Forward Deployed Engineer",
+                "location": "Remote - India",
+                "raw_content": "1-2 years Python experience.",
+            },
+            {
+                "title": "Strategic Deployment Engineer",
+                "location": "Delhi, India",
+                "raw_content": "3-6 years of experience deploying AI systems.",
+            },
+            {
+                "title": "Associate AI Engineer",
+                "location": "Bengaluru, India",
+                "raw_content": "1-2 years of experience in Python and APIs.",
+            },
+        ]
+        filtered = rank_niche_jobs(jobs, india_only=True, max_yoe=2)
+        self.assertEqual([j["title"] for j in filtered], ["Associate AI Engineer"])
+
 
 if __name__ == "__main__":
     unittest.main()

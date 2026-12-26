@@ -18,3 +18,4 @@
 - Whenever a session logs off, log the session duration, accomplished vs expected velocity %, and update METRICS.md with visual trend charts.
 - Whenever I say I'm logging off, review what was accomplished vs what was expected.
 - When generating or presenting application packets, deliver them **one by one** with all required info to submit and reach out—including **who to send what to** (exact portal URL + which files to upload, plus target recruiter/hiring-manager contacts, email format, and which cold email / LinkedIn DM to send to whom).
+- **Morning Check-In Routine:** At the first log-on each morning, run the email sweep (`tracker.py`), present the updated `applications/job_tracker.csv`, mark progress first, and prioritize any pending action items (interview prep, assessments, or project plan) before starting new sweeps/applications.
