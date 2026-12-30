@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from boards import (
+    MIDSIZED_WATCHLIST,
+    WATCHLIST_PRESETS,
     clean_html_content,
     fetch_ashby_jobs,
     fetch_greenhouse_jobs,
@@ -516,6 +518,67 @@ class TestJobBoards(unittest.IsolatedAsyncioTestCase):
         ]
         filtered = rank_niche_jobs(jobs, india_only=True, max_yoe=2)
         self.assertEqual([j["title"] for j in filtered], ["Associate AI Engineer"])
+
+    def test_exp_prefix_pattern_filters_cloudflare_format(self):
+        jobs = [
+            {
+                "title": "Software Engineer",
+                "location": "Hybrid",
+                "raw_content": "Location: Bengaluru (Hybrid mode)\nExp: 3-15yrs\nPython backend APIs.",
+            },
+            {
+                "title": "Associate Backend Engineer",
+                "location": "Bengaluru, India",
+                "raw_content": "Exp: 0-2yrs\nPython REST APIs.",
+            },
+        ]
+        filtered = rank_niche_jobs(jobs, india_only=True, max_yoe=2)
+        self.assertEqual([j["title"] for j in filtered], ["Associate Backend Engineer"])
+
+    @patch("httpx.AsyncClient.get")
+    async def test_fetch_greenhouse_unescapes_double_escaped_html(self, mock_get):
+        mock_response = unittest.mock.MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "jobs": [
+                {
+                    "id": 202,
+                    "title": "Software Engineer",
+                    "location": {"name": "Hybrid"},
+                    "content": "&lt;p&gt;&lt;strong&gt;Location: Bengaluru&lt;br&gt;Exp: 3-15yrs&lt;/strong&gt;&lt;/p&gt;",
+                    "absolute_url": "https://boards.greenhouse.io/cloudflare/jobs/202",
+                }
+            ]
+        }
+        mock_get.return_value = mock_response
+
+        jobs = await fetch_greenhouse_jobs("cloudflare")
+        self.assertNotIn("<p>", jobs[0]["raw_content"])
+        self.assertIn("Exp: 3-15yrs", jobs[0]["raw_content"])
+        self.assertEqual(rank_niche_jobs(jobs, india_only=True, max_yoe=1), [])
+
+    @patch("boards.fetch_live_jobs", new_callable=AsyncMock)
+    async def test_sweep_watchlist_discover_only_return_ranked(self, mock_fetch_live):
+        mock_fetch_live.return_value = (
+            [
+                {
+                    "id": "s1",
+                    "title": "Deployment Engineer",
+                    "company": "Sarvam",
+                    "location": "Bengaluru, India",
+                    "raw_content": "Python APIs agents",
+                    "url": "https://jobs.ashbyhq.com/sarvam/s1",
+                }
+            ],
+            "ashby",
+        )
+        results = await sweep_watchlist(
+            companies=["sarvam"], discover_only=True, return_ranked=True
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["url"], "https://jobs.ashbyhq.com/sarvam/s1")
+        self.assertIn("midsized", WATCHLIST_PRESETS)
+        self.assertIn("sarvam", MIDSIZED_WATCHLIST)
 
 
 if __name__ == "__main__":

@@ -4,16 +4,21 @@ import unittest
 
 from db import (
     compute_resume_hash,
+    count_packets_prepared_today,
     get_applications,
     get_candidate_profile,
     get_existing_job,
     get_jobs,
+    get_todo_items,
     init_db,
     is_email_processed,
     mark_email_processed,
+    mark_todo_status,
+    reconcile_todos_with_applications,
     save_candidate_profile,
     save_job,
     upsert_application,
+    upsert_todo_item,
 )
 
 
@@ -151,6 +156,61 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(apps[0]["status"], "Interview")
         self.assertEqual(apps[0]["applied_date"], "2026-12-18")
         self.assertEqual(apps[0]["last_email_date"], "2026-12-20")
+
+    def test_todo_items_upsert_reconcile_and_daily_cap(self):
+        r1 = upsert_todo_item(
+            item_key="https://jobs.ashbyhq.com/sarvam/123",
+            company="Sarvam",
+            role="Deployment Engineer",
+            added_date="2026-12-31",
+            status="DISCOVERED",
+            portal_url="https://jobs.ashbyhq.com/sarvam/123",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r1, "inserted")
+
+        # Upgrade DISCOVERED -> READY with generated PDF & draft
+        r2 = upsert_todo_item(
+            item_key="https://jobs.ashbyhq.com/sarvam/123",
+            company="Sarvam",
+            role="Deployment Engineer",
+            added_date="2026-12-31",
+            status="READY",
+            cover_letter_pdf="applications/sarvam.pdf",
+            gmail_draft="Yes",
+            prepared_date="2026-12-31",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r2, "updated")
+        self.assertEqual(count_packets_prepared_today("2026-12-31", db_path=self.db_path), 1)
+
+        # Matching application auto-reconciles todo to APPLIED
+        upsert_application(
+            company="sarvam",
+            role="deployment engineer",
+            status="Applied",
+            email_date="2026-12-31",
+            db_path=self.db_path,
+        )
+        reconciled = reconcile_todos_with_applications(db_path=self.db_path)
+        self.assertEqual(reconciled, 1)
+
+        # Subsequent DISCOVERED upsert must NOT overwrite APPLIED
+        r3 = upsert_todo_item(
+            item_key="https://jobs.ashbyhq.com/sarvam/123",
+            company="Sarvam",
+            role="Deployment Engineer",
+            added_date="2026-12-31",
+            status="DISCOVERED",
+            db_path=self.db_path,
+        )
+        self.assertEqual(r3, "unchanged")
+        items = get_todo_items(db_path=self.db_path)
+        self.assertEqual(items[0]["status"], "APPLIED")
+
+        # Manual status update works
+        self.assertTrue(mark_todo_status("https://jobs.ashbyhq.com/sarvam/123", "DONE", db_path=self.db_path))
+        self.assertEqual(get_todo_items(db_path=self.db_path)[0]["status"], "DONE")
 
 
 if __name__ == "__main__":

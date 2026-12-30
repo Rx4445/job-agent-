@@ -151,9 +151,10 @@ Stage 12 checklist (Production End-to-End Evaluation Benchmark & Final Packaging
 - [x] Added Cover Letter PDF Generator (`cover_letter_to_pdf` in `pdf_generator.py`), wired into `save_application_packet` (`agent.py`) and `cli.py`, added 2 unit tests in `test_pdf_generator.py` (106 automated tests passing in 0.81s), and compiled `Cloudflare_Response_Engineer_Cover_Letter_20261206.pdf`.
 - [x] Built Stage 13 Step 3: Concurrent Multi-Company Watchlist Sweeper (`sweep_watchlist`, `DEFAULT_WATCHLIST`, shared `_evaluate_and_dispatch_jobs` helper, `--watchlist` / `--india-only` / `--discover-only` flags in `boards.py`) + 2 unit tests in `test_boards.py` and docs in `docs/stage13_ashby_niche_sweeper.md` (108 automated tests passing).
 - [x] Built Stage 14: Email Scanner & Application Tracker (`applications` + `processed_emails` tables and status-progression upsert in `db.py`, read-only Gmail IMAP scanner + 0-token pre-filter + Gemini structured classifier + CSV export + `--log` CLI in `tracker.py`, placeholder keys in `.env.example`, docs in `docs/stage14_application_tracker.md`, +2 tests in `test_db.py` and +7 tests in `test_tracker.py`; 117 automated tests passing in 3.68s).
+- [x] Built Stage 15: Mid-Size Watchlist, Automated Action Queue & Safe Gmail Drafts (`MIDSIZED_WATCHLIST` of 17 verified boards, double-escaped HTML + `EXP_PREFIX_PATTERN` YoE fixes in `boards.py`, `todo_items` table + auto-reconcile + daily prep cap in `db.py`, `mailer.py` Gmail Draft creator with PDF attachments and interactive `--send` guard, `daily_sweep.py` orchestrator + `reports/todo_today.md` + `reports/sweep_telemetry.csv`, `scripts/setup_daily_sweep.ps1` 4x/day Task Scheduler setup, docs in `docs/stage15_action_queue.md`, +12 new unit tests across `test_boards.py`, `test_db.py`, `test_mailer.py`, and `test_daily_sweep.py`).
 
 ## In progress
-- [x] Stage 14 Complete! (Email Scanner & Application Tracker CSV) 🎉
+- [x] Stage 15 Complete! (Mid-Size Watchlist, Action Queue & Safe Gmail Drafts) 🎉
 
 ## Next
 - [x] Configure Gmail App Password in `.env` and run live `tracker.py` sync (caught Composio `Assessment`, handled live `504` retry, exported `applications/job_tracker.csv`)

@@ -56,6 +56,32 @@ def init_db(db_path: str = DB_FILE):
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_key TEXT UNIQUE NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'P2',
+            action_type TEXT NOT NULL DEFAULT 'APPLY',
+            status TEXT NOT NULL DEFAULT 'DISCOVERED',
+            added_date TEXT NOT NULL,
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            location TEXT DEFAULT '',
+            yoe TEXT DEFAULT '',
+            score TEXT DEFAULT '',
+            portal_url TEXT DEFAULT '',
+            cover_letter_pdf TEXT DEFAULT '',
+            resume_pdf TEXT DEFAULT '',
+            outreach_packet TEXT DEFAULT '',
+            gmail_draft TEXT DEFAULT 'No',
+            contact_hint TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            prepared_date TEXT DEFAULT '',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
     conn.commit()
     conn.close()
 
@@ -302,6 +328,189 @@ def get_applications(db_path: str = DB_FILE) -> list[dict]:
         }
         for row in rows
     ]
+
+
+# Called by: daily_sweep.py | tests: test_db.py
+def upsert_todo_item(
+    item_key: str,
+    company: str,
+    role: str,
+    added_date: str,
+    priority: str = "P2",
+    action_type: str = "APPLY",
+    status: str = "DISCOVERED",
+    location: str = "",
+    yoe: str = "",
+    score: str = "",
+    portal_url: str = "",
+    cover_letter_pdf: str = "",
+    resume_pdf: str = "",
+    outreach_packet: str = "",
+    gmail_draft: str = "No",
+    contact_hint: str = "",
+    notes: str = "",
+    prepared_date: str = "",
+    db_path: str = DB_FILE,
+) -> str:
+    """Inserts a new action item or updates enrichment fields without overwriting APPLIED/SKIPPED."""
+    conn = sqlite3.connect(db_path)
+    row = conn.execute(
+        "SELECT id, status, cover_letter_pdf, resume_pdf, outreach_packet, gmail_draft, prepared_date, score, notes FROM todo_items WHERE item_key = ?",
+        (item_key,),
+    ).fetchone()
+
+    if row is None:
+        conn.execute(
+            """
+            INSERT INTO todo_items (
+                item_key, priority, action_type, status, added_date, company, role,
+                location, yoe, score, portal_url, cover_letter_pdf, resume_pdf,
+                outreach_packet, gmail_draft, contact_hint, notes, prepared_date
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                item_key, priority, action_type, status, added_date, company.strip(), role.strip(),
+                location, yoe, score, portal_url, cover_letter_pdf, resume_pdf,
+                outreach_packet, gmail_draft, contact_hint, notes, prepared_date,
+            ),
+        )
+        conn.commit()
+        conn.close()
+        return "inserted"
+
+    (
+        todo_id, existing_status, existing_cl, existing_res,
+        existing_out, existing_draft, existing_prep, existing_score, existing_notes,
+    ) = row
+
+    # Never revert terminal user/email states back to DISCOVERED/READY
+    if existing_status in ("APPLIED", "SKIPPED", "DONE"):
+        conn.close()
+        return "unchanged"
+
+    next_status = status if status == "READY" or existing_status == "DISCOVERED" else existing_status
+    next_cl = cover_letter_pdf or existing_cl
+    next_res = resume_pdf or existing_res
+    next_out = outreach_packet or existing_out
+    next_draft = "Yes" if gmail_draft == "Yes" else existing_draft
+    next_prep = prepared_date or existing_prep
+    next_score = score or existing_score
+    next_notes = notes or existing_notes
+
+    changed = (
+        next_status != existing_status
+        or next_cl != existing_cl
+        or next_out != existing_out
+        or next_draft != existing_draft
+        or next_prep != existing_prep
+        or next_score != existing_score
+        or next_notes != existing_notes
+    )
+    if not changed:
+        conn.close()
+        return "unchanged"
+
+    conn.execute(
+        """
+        UPDATE todo_items
+        SET status = ?, cover_letter_pdf = ?, resume_pdf = ?, outreach_packet = ?,
+            gmail_draft = ?, prepared_date = ?, score = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (next_status, next_cl, next_res, next_out, next_draft, next_prep, next_score, next_notes, todo_id),
+    )
+    conn.commit()
+    conn.close()
+    return "updated"
+
+
+# Called by: daily_sweep.py | tests: test_db.py
+def get_todo_items(db_path: str = DB_FILE) -> list[dict]:
+    """Returns all action-queue items ordered with READY/TODO first, then DISCOVERED, then done."""
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute(
+        """
+        SELECT id, item_key, priority, action_type, status, added_date, company, role,
+               location, yoe, score, portal_url, cover_letter_pdf, resume_pdf,
+               outreach_packet, gmail_draft, contact_hint, notes, prepared_date, updated_at
+        FROM todo_items
+        ORDER BY
+            CASE status
+                WHEN 'READY' THEN 1
+                WHEN 'TODO' THEN 2
+                WHEN 'DISCOVERED' THEN 3
+                WHEN 'APPLIED' THEN 4
+                WHEN 'DONE' THEN 5
+                WHEN 'SKIPPED' THEN 6
+                ELSE 7
+            END,
+            priority ASC,
+            added_date DESC,
+            id DESC
+        """
+    ).fetchall()
+    conn.close()
+    keys = (
+        "id", "item_key", "priority", "action_type", "status", "added_date", "company", "role",
+        "location", "yoe", "score", "portal_url", "cover_letter_pdf", "resume_pdf",
+        "outreach_packet", "gmail_draft", "contact_hint", "notes", "prepared_date", "updated_at",
+    )
+    return [dict(zip(keys, row)) for row in rows]
+
+
+# Called by: daily_sweep.py | tests: test_db.py
+def mark_todo_status(item_key: str, status: str, notes: str = "", db_path: str = DB_FILE) -> bool:
+    """Updates status for a specific todo item."""
+    conn = sqlite3.connect(db_path)
+    if notes:
+        cur = conn.execute(
+            "UPDATE todo_items SET status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE item_key = ?",
+            (status, notes, item_key),
+        )
+    else:
+        cur = conn.execute(
+            "UPDATE todo_items SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE item_key = ?",
+            (status, item_key),
+        )
+    conn.commit()
+    conn.close()
+    return cur.rowcount > 0
+
+
+# Called by: daily_sweep.py | tests: test_db.py
+def reconcile_todos_with_applications(db_path: str = DB_FILE) -> int:
+    """Marks open APPLY todo items as APPLIED when matching company & role exist in applications."""
+    conn = sqlite3.connect(db_path)
+    cur = conn.execute(
+        """
+        UPDATE todo_items
+        SET status = 'APPLIED', updated_at = CURRENT_TIMESTAMP
+        WHERE action_type = 'APPLY'
+          AND status IN ('READY', 'DISCOVERED', 'TODO')
+          AND EXISTS (
+              SELECT 1 FROM applications a
+              WHERE LOWER(TRIM(a.company)) = LOWER(TRIM(todo_items.company))
+                AND LOWER(TRIM(a.role)) = LOWER(TRIM(todo_items.role))
+          )
+        """
+    )
+    updated_count = cur.rowcount
+    conn.commit()
+    conn.close()
+    return updated_count
+
+
+# Called by: daily_sweep.py | tests: test_db.py
+def count_packets_prepared_today(date_str: str, db_path: str = DB_FILE) -> int:
+    """Counts how many todo items already had full packets auto-prepared on date_str (YYYY-MM-DD)."""
+    conn = sqlite3.connect(db_path)
+    row = conn.execute(
+        "SELECT COUNT(*) FROM todo_items WHERE prepared_date = ?",
+        (date_str,),
+    ).fetchone()
+    conn.close()
+    return int(row[0]) if row else 0
 
 
 if __name__ == "__main__":

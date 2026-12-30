@@ -76,7 +76,10 @@ async def fetch_greenhouse_jobs(
             job_id = str(j.get("id", ""))
             title = j.get("title", "").strip()
             location = j.get("location", {}).get("name", "Remote / Not Specified").strip()
-            raw_content = j.get("content", "")
+            raw_content = j.get("content", "") or ""
+            # Greenhouse often double-escapes HTML tags (&lt;p&gt;); unescape once when markup tags are escaped
+            if re.search(r"&lt;/?(?:p|div|ul|ol|li|strong|em|br|h[1-6])\b", raw_content, re.IGNORECASE):
+                raw_content = html.unescape(raw_content)
             clean_text = clean_html_content(raw_content)
 
             parsed_jobs.append(
@@ -363,6 +366,10 @@ YOE_PATTERN = re.compile(
     r"\b(\d{1,2})\s*(?:\+|[-–—]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:years?|yrs?)\b(?:\s+of\b)?(?:\s+[a-z/+-]+){0,3}\s+(?:experience|exp|in|building|working|leading|shipping|designing|developing)\b",
     re.IGNORECASE,
 )
+EXP_PREFIX_PATTERN = re.compile(
+    r"\b(?:exp|experience)\s*[:\-]\s*(\d{1,2})\s*(?:\+|[-–—]\s*\d{1,2}|\s+to\s+\d{1,2})?\s*(?:years?|yrs?)\b",
+    re.IGNORECASE,
+)
 LPA_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(?:[-–to]+\s*(\d+(?:\.\d+)?))?\s*lpa\b", re.IGNORECASE)
 
 
@@ -396,7 +403,8 @@ def _score_seniority_and_comp(title_l: str, body: str) -> tuple[int, list[str], 
         tags.append("SENIOR")
 
     # Use max plausible lower-bound YoE so "12+ years exp + 2+ years Python" isn't misread as 0-3 YoE
-    yoe_values = [int(y) for y in YOE_PATTERN.findall(body) if 1 <= int(y) <= 20]
+    raw_yoe_matches = YOE_PATTERN.findall(body) + EXP_PREFIX_PATTERN.findall(body)
+    yoe_values = [int(y) for y in raw_yoe_matches if 1 <= int(y) <= 20]
     required_min_yoe = max(yoe_values) if yoe_values else None
     if required_min_yoe is not None:
         if required_min_yoe <= 3:
@@ -503,6 +511,32 @@ DEFAULT_WATCHLIST = (
     "linear",
     "cohere",
 )
+
+# Verified live mid-size & startup boards (Greenhouse / Lever / Ashby) for early-career India/Remote focus
+MIDSIZED_WATCHLIST = (
+    "sarvam",
+    "composio",
+    "truefoundry",
+    "signoz",
+    "headout",
+    "cred",
+    "observeai",
+    "assemblyai",
+    "druva",
+    "linear",
+    "atlan",
+    "devrev",
+    "nurix",
+    "meesho",
+    "groww",
+    "slice",
+    "fi",
+)
+
+WATCHLIST_PRESETS = {
+    "default": DEFAULT_WATCHLIST,
+    "midsized": MIDSIZED_WATCHLIST,
+}
 
 
 # Called by: ingest_live_board_and_rank, sweep_watchlist (this file)
@@ -657,7 +691,8 @@ async def sweep_watchlist(
     output_dir: str = "applications",
     discover_only: bool = False,
     max_yoe: int | None = None,
-) -> list[BatchJobResult]:
+    return_ranked: bool = False,
+) -> list:
     """Concurrently sweeps multiple company ATS boards, ranks niche fit (0 tokens), and evaluates top matches."""
     init_db()
     clean_companies = [c.strip().lower() for c in companies if c.strip()]
@@ -701,7 +736,7 @@ async def sweep_watchlist(
 
     if discover_only:
         print("\n[DISCOVER-ONLY] Skipping Gemini extraction (0 tokens consumed).")
-        return []
+        return ranked if return_ranked else []
 
     target_jobs = ranked[:limit]
     print(f"\n      Sending top {len(target_jobs)} roles (limit={limit}) to Gemini evaluation...\n")
@@ -727,7 +762,7 @@ if __name__ == "__main__":
         "--watchlist",
         "-w",
         default=None,
-        help="Comma-separated company slugs to sweep concurrently, or 'default'",
+        help="Comma-separated company slugs, 'default', or 'midsized'",
     )
     parser.add_argument(
         "--platform",
@@ -756,9 +791,10 @@ if __name__ == "__main__":
         parser.error("Provide either --company (-c) or --watchlist (-w).")
 
     if args.watchlist:
+        preset_key = args.watchlist.strip().lower()
         target_list = (
-            list(DEFAULT_WATCHLIST)
-            if args.watchlist.strip().lower() == "default"
+            list(WATCHLIST_PRESETS[preset_key])
+            if preset_key in WATCHLIST_PRESETS
             else [s.strip() for s in args.watchlist.split(",") if s.strip()]
         )
         asyncio.run(
